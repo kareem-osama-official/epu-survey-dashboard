@@ -24,6 +24,7 @@ Thumbs.db
 banner/
 PROMPT-*.md
 GUIDE-algorithms-ai.md
+.vercel
 
 # Environment variables
 .env
