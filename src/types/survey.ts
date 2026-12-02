@@ -1,0 +1,197 @@
+import type { LearningAgentFeedback } from '@/ai/agent';
+import type { InferenceTraceStep } from '@/ai/knowledgeBase';
+import type { PlannerResult } from '@/ai/search/improvementPlanner';
+
+export type Language = 'ar' | 'en';
+
+export type SentimentTone = 'pos' | 'mid' | 'neg';
+
+export type IconName =
+  | 'chart'
+  | 'users'
+  | 'star'
+  | 'bell'
+  | 'book'
+  | 'refresh'
+  | 'down'
+  | 'uni'
+  | 'layers'
+  | 'search'
+  | 'upload'
+  | 'sliders'
+  | 'compare'
+  | 'sparkles'
+  | 'file'
+  | 'moon'
+  | 'sun'
+  | 'shield'
+  | 'check'
+  | 'alert'
+  | 'trendUp'
+  | 'trendDown'
+  | 'chat'
+  | 'grid'
+  | 'plus'
+  | 'trash'
+  | 'x'
+  | 'send'
+  | 'globe'
+  | 'link'
+  | 'edit';
+
+export interface College {
+  id: string;
+  name: string;
+  nameEn: string;
+  shortName: string;
+  shortNameEn: string;
+  levelsCount: 4 | 5;
+  degreeNoteAr: string;
+  degreeNoteEn: string;
+}
+
+export interface SectionTemplate {
+  id: string;
+  name: string;
+  questions: readonly string[];
+}
+
+export interface Question {
+  text: string;
+  counts: number[];
+  mean: number;
+}
+
+export interface Section {
+  id: string;
+  name: string;
+  mean: number;
+  questions: Question[];
+}
+
+export interface Comment {
+  text: string;
+  tone: SentimentTone;
+  topics?: string[];
+}
+
+export interface TermScore {
+  term: string;
+  mean: number;
+  respondents: number;
+}
+
+export interface Subject {
+  id: string;
+  name: string;
+  college: string;
+  level: number;
+  instructor: string;
+  respondents: number;
+  enrolled: number;
+  openCount: number;
+  mean: number;
+  sections: Section[];
+  comments: Comment[];
+  termHistory: TermScore[];
+  source: 'demo' | 'imported' | 'google_form';
+}
+
+export interface GoogleFormLinkConfig {
+  url: string;
+  college: string;
+  level: number;
+  subjectName: string;
+  instructor: string;
+  enrolled: number;
+  lastSyncedAt?: string;
+}
+
+export type SortOption =
+  | 'mean_desc'
+  | 'mean_asc'
+  | 'participation_desc'
+  | 'polarization_desc'
+  | 'trend_desc';
+
+export interface FilterState {
+  college: string;
+  level: number;
+  search: string;
+  onlyAlerted: boolean;
+  sortBy: SortOption;
+}
+
+export type ActionStatus = 'pending' | 'in_progress' | 'done';
+export type ActionPriority = 'high' | 'medium' | 'low';
+
+export interface ActionPlanItem {
+  id: string;
+  subjectId: string;
+  title: string;
+  owner: string;
+  priority: ActionPriority;
+  status: ActionStatus;
+  source: 'manual' | 'ai';
+  createdAt: string;
+}
+
+export interface AppSettings {
+  language: Language;
+  threshold: number;
+  theme: 'light' | 'dark';
+  aiMode: 'local' | 'gemini';
+  geminiApiKey: string;
+  autoSyncSeconds: number;
+}
+
+export interface SubjectPeerStats {
+  peers: Subject[];
+  levelAverage: number;
+  rank: number;
+  diffFromLevel: number;
+  zScore: number;
+}
+
+export interface SampleReliability {
+  rate: number;
+  level: 'high' | 'medium' | 'low';
+  label: string;
+  note: string;
+}
+
+export interface TopicAnalysis {
+  id: string;
+  label: string;
+  totalCount: number;
+  negativeCount: number;
+  positiveCount: number;
+  sampleComments: string[];
+}
+
+export interface SubjectAiReport {
+  riskScore: number;
+  riskLabel: string;
+  riskTier: 'high' | 'medium' | 'low';
+  executiveSummary: string;
+  strengths: string[];
+  weaknesses: string[];
+  rootCauses: string[];
+  recommendedActions: Array<{
+    title: string;
+    owner: string;
+    priority: ActionPriority;
+  }>;
+  topics: TopicAnalysis[];
+  reasoning: InferenceTraceStep[];
+  plan: PlannerResult | null;
+  learning: LearningAgentFeedback;
+}
+
+export interface AiChatMessage {
+  id: string;
+  sender: 'user' | 'assistant';
+  text: string;
+  engineLabel?: string;
+  timestamp: string;
+}

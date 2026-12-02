@@ -1,0 +1,31 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.*
+
+# Build outputs
+dist
+dist-ssr
+*.local
+*.tsbuildinfo
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.claude/
+.vscode/
+
+# Scratch prompts & local print banner assets
+banner/
+PROMPT-*.md
+GUIDE-algorithms-ai.md
+
+# Environment variables
+.env
+.env.local
+.env.*.local

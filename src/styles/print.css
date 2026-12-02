@@ -1,0 +1,47 @@
+.ud-print-header {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .ud-shell {
+    max-width: none;
+    padding: 0;
+  }
+
+  .ud-top,
+  .ud-nav,
+  .ud-foot,
+  .ud-toast,
+  .no-print {
+    display: none !important;
+  }
+
+  .ud-print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 2px solid #0b2a55;
+    font-size: 13px;
+  }
+
+  .ud-panel,
+  .ud-sub-hero,
+  .ud-kpi {
+    box-shadow: none !important;
+    break-inside: avoid;
+    border-color: #cbd5e1 !important;
+    background: #fff !important;
+  }
+
+  .ud-two {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+}
