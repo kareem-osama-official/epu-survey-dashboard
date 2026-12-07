@@ -134,12 +134,17 @@ function classifyQuestionSection(header: string): { id: string; name: string } {
 
 function matchMetadataColumn(header: string): keyof typeof METADATA_ALIASES | null {
   const norm = normalizeArabic(header);
-  for (const [key, aliases] of Object.entries(METADATA_ALIASES)) {
-    if (aliases.some((alias) => norm === normalizeArabic(alias) || norm.includes(normalizeArabic(alias)))) {
-      return key as keyof typeof METADATA_ALIASES;
-    }
-  }
-  return null;
+  return Object.entries(METADATA_ALIASES)
+    .flatMap(([key, aliases]) =>
+      aliases
+        .map((alias) => normalizeArabic(alias))
+        .filter((alias) => alias && (norm === alias || norm.includes(alias)))
+        .map((alias) => ({ key: key as keyof typeof METADATA_ALIASES, length: alias.length }))
+    )
+    .reduce<{ key: keyof typeof METADATA_ALIASES; length: number } | null>(
+      (best, match) => (!best || match.length > best.length ? match : best),
+      null
+    )?.key ?? null;
 }
 
 function isIgnoredColumn(header: string): boolean {
@@ -290,7 +295,7 @@ export function parseSurveyRows(
     const enrolled =
       Number.isFinite(rawEnrolled) && rawEnrolled >= respondents
         ? Math.round(rawEnrolled)
-        : 0;
+        : null;
 
     const sectionBuckets = new Map<string, { id: string; name: string; questions: Question[] }>();
 
@@ -346,8 +351,7 @@ export function parseSurveyRows(
       });
     });
 
-    const idPrefix = source === 'google_form' ? 'gf' : 'imp';
-    const stableId = `${idPrefix}-${college}-${level}-${normalizeArabic(courseName).replace(/[^\p{L}\p{N}]+/gu, '-')}`;
+    const stableId = `${college}-${level}-${normalizeArabic(courseName).replace(/[^\p{L}\p{N}]+/gu, '-')}`;
     subjects.push({
       id: stableId,
       name: courseName,

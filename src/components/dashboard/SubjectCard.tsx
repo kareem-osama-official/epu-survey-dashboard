@@ -96,7 +96,7 @@ export function SubjectCard({ subject }: SubjectCardProps) {
         </span>
         <span>
           <b>
-            <BdiNumber value={`${participationRate}%`} />
+            <BdiNumber value={participationRate === null ? '—' : `${participationRate}%`} />
           </b>
           {t.statParticipation}
         </span>

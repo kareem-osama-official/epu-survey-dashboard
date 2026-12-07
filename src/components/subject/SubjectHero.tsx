@@ -61,7 +61,8 @@ export function SubjectHero({ subject, peerStats, aiReport }: SubjectHeroProps) 
     updateSubjectMeta(subject.id, {
       name: draftName.trim(),
       instructor: draftInstructor.trim(),
-      enrolled: Math.max(subject.respondents, draftEnrolled),
+      enrolled:
+        draftEnrolled === null ? null : Math.max(subject.respondents, draftEnrolled),
     });
     setEditing(false);
   };
@@ -198,10 +199,11 @@ export function SubjectHero({ subject, peerStats, aiReport }: SubjectHeroProps) 
             <input
               type="number"
               min={subject.respondents}
-              value={draftEnrolled}
-              onChange={(e) =>
-                setDraftEnrolled(Math.max(subject.respondents, Number(e.target.value) || subject.respondents))
-              }
+              value={draftEnrolled ?? ''}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setDraftEnrolled(raw === '' ? null : Math.max(subject.respondents, Number(raw) || subject.respondents));
+              }}
             />
           </label>
           <div className="ud-meta-edit-actions">

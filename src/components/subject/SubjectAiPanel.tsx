@@ -1,87 +1,18 @@
-import { useMemo, useState } from 'react';
 import { factKey, QUALITY_RULES } from '@/ai/knowledgeBase';
-import {
-  courseMean,
-  createInitialPlannerState,
-  runAllPlanners,
-  SECTION_IDS,
-} from '@/ai/search/improvementPlanner';
-import { backtrackingKnapsack, dpKnapsack, greedyKnapsack, type KnapItem } from '@/algorithms';
 import { BdiNumber } from '@/components/common/BdiNumber';
 import { Icon } from '@/components/common/Icon';
 import { useSurvey } from '@/context/SurveyContext';
-import { QUALITY_INTERVENTIONS, type Intervention } from '@/data/interventions';
 import { tSectionShortName } from '@/i18n/dataTranslations';
-import type { Subject, SubjectAiReport } from '@/types/survey';
+import type { SubjectAiReport } from '@/types/survey';
 import { formatScore } from '@/utils/formatters';
 
 interface SubjectAiPanelProps {
-  subject: Subject;
   subjectId: string;
   report: SubjectAiReport;
 }
 
-export function SubjectAiPanel({ subject, subjectId, report }: SubjectAiPanelProps) {
-  const { addActionPlan, actionPlans, notify, lang, t, settings } = useSurvey();
-  const [hoursBudget, setHoursBudget] = useState<number>(20);
-
-  const clampedBudget = Math.min(60, Math.max(5, Math.round(hoursBudget || 5)));
-
-  const knapsackPlan = useMemo(() => {
-    const baseState = createInitialPlannerState(subject);
-    const itemsById = new Map<string, Intervention>();
-    const items: KnapItem[] = QUALITY_INTERVENTIONS.map((it) => {
-      itemsById.set(it.id, it);
-      const curSec = baseState.sectionMeans[it.targetSection] ?? subject.mean;
-      const expectedMeanGain =
-        (Math.min(5, curSec + it.effect) - curSec) / SECTION_IDS.length;
-      return {
-        id: it.id,
-        weight: it.costHours,
-        value: Math.round(expectedMeanGain * 1000),
-      };
-    });
-
-    const res = dpKnapsack(items, clampedBudget);
-    const nextSectionMeans = { ...baseState.sectionMeans };
-    const chosenInterventions: Intervention[] = [];
-
-    res.chosen.forEach((entry) => {
-      const meta = itemsById.get(entry.id);
-      if (meta) {
-        chosenInterventions.push(meta);
-        nextSectionMeans[meta.targetSection] = Math.min(
-          5,
-          (nextSectionMeans[meta.targetSection] ?? 0) + meta.effect
-        );
-      }
-    });
-
-    return {
-      chosen: chosenInterventions,
-      totalWeight: res.totalWeight,
-      projectedMean: courseMean({ sectionMeans: nextSectionMeans, applied: [] }),
-    };
-  }, [subject, clampedBudget]);
-
-  const algorithmComparison = useMemo(() => {
-    const state = createInitialPlannerState(subject);
-    const planners = runAllPlanners(state, QUALITY_INTERVENTIONS, settings.threshold);
-    const items = QUALITY_INTERVENTIONS.map((item) => ({
-      id: item.id,
-      weight: item.costHours,
-      value: Math.round(item.effect * 1000),
-    }));
-    return {
-      planners,
-      knapsack: [
-        ['Greedy', greedyKnapsack(items, clampedBudget)],
-        ['DP', dpKnapsack(items, clampedBudget)],
-        ['Backtracking', backtrackingKnapsack(items, clampedBudget)],
-      ] as const,
-    };
-  }, [subject, clampedBudget, settings.threshold]);
-
+export function SubjectAiPanel({ subjectId, report }: SubjectAiPanelProps) {
+  const { addActionPlan, actionPlans, notify, lang, t } = useSurvey();
   const existingTitles = new Set(
     actionPlans.filter((a) => a.subjectId === subjectId).map((a) => a.title)
   );
@@ -143,21 +74,6 @@ export function SubjectAiPanel({ subject, subjectId, report }: SubjectAiPanelPro
       </div>
 
       <p className="ud-ai-summary">{report.executiveSummary}</p>
-
-      <div className="ud-ai-box">
-        <h3>مقارنة الخوارزميات</h3>
-        <ul className="ud-ai-ol">
-          {algorithmComparison.planners.map((result) => (
-            <li key={result.algorithm}>{result.algorithm.toUpperCase()}: {result.nodesExpanded} عقدة، تكلفة {result.totalCost} ساعة</li>
-          ))}
-        </ul>
-        <ul className="ud-ai-ol">
-          {algorithmComparison.knapsack.map(([name, result]) => (
-            <li key={name}>{name}: {result.totalWeight}/{clampedBudget} ساعة، قيمة {result.totalValue}</li>
-          ))}
-        </ul>
-        <p className="ud-astar-note">DP والجشع خارج قائمة الكتاب؛ التراجع على المجموعات هو المسار الوارد في الفصل 6 نحو subset-sum في الفصل 7.</p>
-      </div>
 
       <div className="ud-ai-cols">
         <div className="ud-ai-box is-good">
@@ -254,56 +170,6 @@ export function SubjectAiPanel({ subject, subjectId, report }: SubjectAiPanelPro
             <p className="ud-p">{t.aiAStarAboveThreshold}</p>
           )}
 
-          <div className="ud-knapsack-box">
-            <div className="ud-knapsack-head">
-              <h4>{t.knapsackBudgetTitle}</h4>
-              <label className="ud-knapsack-input-wrap">
-                <span>{t.knapsackBudgetHoursLabel}:</span>
-                <input
-                  type="number"
-                  className="ud-budget-input"
-                  min={5}
-                  max={60}
-                  step={1}
-                  value={hoursBudget}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (!Number.isNaN(val)) {
-                      setHoursBudget(Math.min(60, Math.max(5, val)));
-                    }
-                  }}
-                />
-              </label>
-            </div>
-            <p className="ud-astar-note">{t.knapsackDiffNote}</p>
-
-            <div className="ud-astar-meta">
-              <span className="ud-pill">
-                {t.aiAStarHoursLabel}:{' '}
-                <BdiNumber value={`${knapsackPlan.totalWeight}/${clampedBudget}h`} />
-              </span>
-              <span className="ud-pill is-pos">
-                {t.aiAStarProjectedMeanLabel}:{' '}
-                <BdiNumber value={formatScore(knapsackPlan.projectedMean)} />
-              </span>
-            </div>
-
-            {knapsackPlan.chosen.length > 0 ? (
-              <ol className="ud-ai-ol">
-                {knapsackPlan.chosen.map((item) => (
-                  <li key={item.id}>
-                    <strong>{lang === 'en' ? item.nameEn : item.nameAr}</strong>{' '}
-                    <small className="ud-mut-inline">
-                      ({tSectionShortName(item.targetSection, item.targetSection, lang)} · +
-                      {item.effect.toFixed(2)} · <BdiNumber value={item.costHours} />h)
-                    </small>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="ud-p">{t.knapsackNoFit}</p>
-            )}
-          </div>
         </div>
       </div>
 

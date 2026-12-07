@@ -88,7 +88,7 @@ export interface Subject {
   level: number;
   instructor: string;
   respondents: number;
-  enrolled: number;
+  enrolled: number | null;
   openCount: number;
   mean: number;
   sections: Section[];
@@ -154,8 +154,8 @@ export interface SubjectPeerStats {
 }
 
 export interface SampleReliability {
-  rate: number;
-  level: 'high' | 'medium' | 'low';
+  rate: number | null;
+  level: 'high' | 'medium' | 'low' | 'unknown';
   label: string;
   note: string;
 }

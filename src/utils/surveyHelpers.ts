@@ -106,8 +106,8 @@ export function filterAndSortSubjects(
         return a.mean - b.mean;
       case 'participation_desc':
         return (
-          calcParticipationRate(b.respondents, b.enrolled) -
-          calcParticipationRate(a.respondents, a.enrolled)
+          (calcParticipationRate(b.respondents, b.enrolled) ?? -1) -
+          (calcParticipationRate(a.respondents, a.enrolled) ?? -1)
         );
       case 'polarization_desc':
         return (

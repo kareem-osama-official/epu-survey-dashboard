@@ -1,8 +1,10 @@
+import { useRef } from 'react';
 import logo from '@/assets/university-logo.jpg';
 import collegeLogo from '@/assets/college-logo.jpg';
 import { BdiNumber } from '@/components/common/BdiNumber';
 import { Icon } from '@/components/common/Icon';
 import { useSurvey } from '@/context/SurveyContext';
+import { parseDataSnapshot } from '@/utils/dataPortability';
 
 interface TopbarProps {
   onOpenImport: () => void;
@@ -10,6 +12,7 @@ interface TopbarProps {
 }
 
 export function Topbar({ onOpenImport, onOpenSettings }: TopbarProps) {
+  const dataFileRef = useRef<HTMLInputElement>(null);
   const {
     lastSyncStamp,
     settings,
@@ -19,6 +22,11 @@ export function Topbar({ onOpenImport, onOpenSettings }: TopbarProps) {
     lang,
     t,
     toggleLanguage,
+    isDemoData,
+    syncFailure,
+    exportData,
+    replaceStore,
+    notify,
   } = useSurvey();
 
   const isDark = settings.theme === 'dark';
@@ -79,12 +87,13 @@ export function Topbar({ onOpenImport, onOpenSettings }: TopbarProps) {
 
       <div className="ud-top-bottom">
         <div className="ud-hero-badges">
-          <span className="ud-demo is-live">
-            <i className="ud-live-dot" aria-hidden="true" />
-            <span>
-              {t.autoSyncActive} · <BdiNumber value={lastSyncStamp} />
+          {isDemoData ? <span className="ud-demo is-highlight">بيانات تجريبية للعرض</span> : null}
+          {syncFailure ? <span className="ud-demo is-highlight">تعذر تحديث البيانات</span> : (
+            <span className="ud-demo is-live">
+              <i className="ud-live-dot" aria-hidden="true" />
+              <span>{t.autoSyncActive} · <BdiNumber value={lastSyncStamp} /></span>
             </span>
-          </span>
+          )}
           <span className="ud-demo">
             <Icon name="shield" />
             <span>{t.qaDirectorBadge}</span>
@@ -115,6 +124,28 @@ export function Topbar({ onOpenImport, onOpenSettings }: TopbarProps) {
         </div>
 
         <div className="ud-tools">
+          <button type="button" className="ud-btn is-glass-outline" onClick={exportData}>
+            <Icon name="file" /><span>تصدير البيانات</span>
+          </button>
+          <button type="button" className="ud-btn is-glass-outline" onClick={() => dataFileRef.current?.click()}>
+            <Icon name="upload" /><span>استيراد البيانات</span>
+          </button>
+          <input
+            ref={dataFileRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={async (event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (!file) return;
+              try {
+                replaceStore(parseDataSnapshot(await file.text()));
+              } catch (error) {
+                notify(error instanceof Error ? error.message : 'تعذر استيراد ملف JSON.');
+              }
+            }}
+          />
           <button type="button" className="ud-btn is-glass" onClick={onOpenImport}>
             <Icon name="upload" />
             <span>{t.importBtn}</span>
