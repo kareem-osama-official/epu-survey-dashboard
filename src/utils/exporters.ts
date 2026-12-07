@@ -182,7 +182,7 @@ export async function exportSubjectsToExcel(
     if (isFlagged) flaggedTotal++;
     sumMean += s.mean;
     sumResp += s.respondents;
-    sumEnrolled += s.enrolled;
+    sumEnrolled += s.enrolled ?? 0;
 
     const row = summarySheet.addRow({
       name: tCourseName(s.name, lang),
@@ -200,7 +200,7 @@ export async function exportSubjectsToExcel(
           : 'Healthy',
       respondents: s.respondents,
       enrolled: s.enrolled,
-      turnout: turnout / 100,
+      turnout: turnout === null ? '—' : turnout / 100,
       stdDev: Number(formatScore(stdDev)),
       polarization: polarization / 100,
     });
@@ -241,7 +241,7 @@ export async function exportSubjectsToExcel(
       });
     }
 
-    if (turnout < 30) {
+    if (turnout !== null && turnout < 30) {
       const c = row.getCell(10);
       c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.warnBg } };
       c.font = { name: 'Cairo', size: 10.5, bold: true, color: { argb: COLORS.warnText } };
@@ -260,7 +260,9 @@ export async function exportSubjectsToExcel(
     status: isRtl ? `${flaggedTotal} يحتاج مراجعة` : `${flaggedTotal} Flagged`,
     respondents: sumResp,
     enrolled: sumEnrolled,
-    turnout: sumEnrolled > 0 ? sumResp / sumEnrolled : 0,
+    turnout: subjects.every((subject) => subject.enrolled !== null) && sumEnrolled > 0
+      ? sumResp / sumEnrolled
+      : '—',
     stdDev: '',
     polarization: '',
   });

@@ -15,6 +15,7 @@ import type {
 } from '@/types/survey';
 import { formatCurrentTime, formatSyncTimestamp } from '@/utils/formatters';
 import { fetchGoogleFormResponses } from '@/utils/googleSheetsSync';
+import { downloadDataSnapshot, type SurveyDataSnapshot } from '@/utils/dataPortability';
 
 const STORAGE_KEYS = {
   IMPORTED: 'epu_imported_subjects_v1',
@@ -23,6 +24,7 @@ const STORAGE_KEYS = {
   SUBJECT_OVERRIDES: 'epu_subject_overrides_v1',
   SETTINGS: 'epu_dashboard_settings_v1',
   ACTIONS: 'epu_action_plans_v1',
+  FILTERS: 'epu_dashboard_filters_v1',
   GEMINI_KEY: 'epu_gemini_session_key_v1',
 } as const;
 
@@ -32,7 +34,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   aiMode: 'local',
   geminiApiKey: '',
-  autoSyncSeconds: 30,
+  autoSyncSeconds: 300,
 };
 
 const DEFAULT_FILTERS: FilterState = {
@@ -42,6 +44,12 @@ const DEFAULT_FILTERS: FilterState = {
   onlyAlerted: false,
   sortBy: 'mean_desc',
 };
+
+export function replaceSubjectsById(previous: Subject[], incoming: Subject[]): Subject[] {
+  const byId = new Map(previous.map((subject) => [subject.id, subject]));
+  incoming.forEach((subject) => byId.set(subject.id, subject));
+  return Array.from(byId.values());
+}
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -61,6 +69,8 @@ interface SurveyContextValue {
   googleFormConfig: GoogleFormLinkConfig | null;
   filters: FilterState;
   setFilters: (next: FilterState) => void;
+  isDemoData: boolean;
+  syncFailure: boolean;
   settings: AppSettings;
   updateSettings: (partial: Partial<AppSettings>) => void;
   lang: Language;
@@ -80,9 +90,11 @@ interface SurveyContextValue {
   clearImportedSubjects: () => void;
   connectGoogleForm: (config: GoogleFormLinkConfig, subjects: Subject[]) => void;
   disconnectGoogleForm: () => void;
+  exportData: () => void;
+  replaceStore: (snapshot: SurveyDataSnapshot) => void;
   updateSubjectMeta: (
     subjectId: string,
-    patch: { name: string; instructor: string; enrolled: number }
+    patch: { name: string; instructor: string; enrolled: number | null }
   ) => void;
   lastSyncStamp: string;
   toastMessage: string | null;
@@ -119,10 +131,13 @@ export function SurveyProvider({ children }: { children: ReactNode }) {
   );
 
   const [subjectOverrides, setSubjectOverrides] = useState<
-    Record<string, { name: string; instructor: string; enrolled: number }>
+    Record<string, { name: string; instructor: string; enrolled: number | null }>
   >(() => readStorage(STORAGE_KEYS.SUBJECT_OVERRIDES, {}));
 
-  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<FilterState>(() =>
+    readStorage<FilterState>(STORAGE_KEYS.FILTERS, DEFAULT_FILTERS)
+  );
+  const [syncFailure, setSyncFailure] = useState(false);
   const [lastSyncStamp, setLastSyncStamp] = useState(() => formatSyncTimestamp());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -130,7 +145,8 @@ export function SurveyProvider({ children }: { children: ReactNode }) {
   const t = UI_TEXT[lang];
 
   const allSubjects = useMemo(() => {
-    const merged = [...googleFormSubjects, ...importedSubjects, ...DEMO_SUBJECTS];
+    const realSubjects = replaceSubjectsById(googleFormSubjects, importedSubjects);
+    const merged = realSubjects.length ? realSubjects : DEMO_SUBJECTS;
     return merged.map((sub) => {
       const ov = subjectOverrides[sub.id];
       return ov ? { ...sub, ...ov } : sub;
@@ -155,12 +171,24 @@ export function SurveyProvider({ children }: { children: ReactNode }) {
       });
       const stamp = formatSyncTimestamp();
       setGoogleFormSubjects(result.subjects);
+      setSyncFailure(false);
       setGoogleFormConfig((prev) => (prev ? { ...prev, lastSyncedAt: stamp } : prev));
       setLastSyncStamp(stamp);
     } catch {
+      setSyncFailure(true);
       // في حالة انقطاع الشبكة المؤقت أثناء المزامنة التلقائية، نحافظ على آخر نسخة محفوظة
     }
   }, []);
+
+  const isDemoData = googleFormSubjects.length + importedSubjects.length === 0;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.FILTERS, JSON.stringify(filters));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [filters]);
 
   // مزامنة تلقائية دورية للبيانات المحلية + Google Forms + تبويبات المتصفح
   useEffect(() => {
@@ -291,7 +319,7 @@ export function SurveyProvider({ children }: { children: ReactNode }) {
   };
 
   const importSubjects = (incoming: Subject[]) => {
-    setImportedSubjects((prev) => [...incoming, ...prev]);
+    setImportedSubjects((prev) => replaceSubjectsById(prev, incoming));
     const first = incoming[0];
     if (first) {
       setFilters((prev) => ({
@@ -353,6 +381,30 @@ export function SurveyProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  const exportData = () => downloadDataSnapshot({
+    version: 1,
+    importedSubjects,
+    googleFormSubjects,
+    googleFormConfig,
+    settings,
+    actionPlans,
+    subjectOverrides,
+    filters,
+  });
+
+  const replaceStore = (snapshot: SurveyDataSnapshot) => {
+    setImportedSubjects(snapshot.importedSubjects);
+    setGoogleFormSubjects(snapshot.googleFormSubjects);
+    setGoogleFormConfig(snapshot.googleFormConfig);
+    setSettings({ ...DEFAULT_SETTINGS, ...snapshot.settings });
+    setActionPlans(snapshot.actionPlans);
+    setSubjectOverrides(snapshot.subjectOverrides);
+    setFilters(snapshot.filters);
+    setSyncFailure(false);
+    setLastSyncStamp(formatSyncTimestamp());
+    notify(lang === 'en' ? 'Store imported from JSON.' : 'تم استيراد مخزن البيانات من ملف JSON.');
+  };
+
   const updateSubjectMeta: SurveyContextValue['updateSubjectMeta'] = (
     subjectId,
     patch
@@ -392,6 +444,8 @@ export function SurveyProvider({ children }: { children: ReactNode }) {
         googleFormConfig,
         filters,
         setFilters,
+        isDemoData,
+        syncFailure,
         settings,
         updateSettings,
         lang,
@@ -405,6 +459,8 @@ export function SurveyProvider({ children }: { children: ReactNode }) {
         clearImportedSubjects,
         connectGoogleForm,
         disconnectGoogleForm,
+        exportData,
+        replaceStore,
         updateSubjectMeta,
         lastSyncStamp,
         toastMessage,

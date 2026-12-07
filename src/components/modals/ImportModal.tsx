@@ -38,7 +38,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   const [level, setLevel] = useState(2);
   const [subjectName, setSubjectName] = useState('');
   const [instructor, setInstructor] = useState('');
-  const [enrolled, setEnrolled] = useState(120);
+  const [enrolled, setEnrolled] = useState(0);
   const [googleUrl, setGoogleUrl] = useState(googleFormConfig?.url ?? '');
   const [isDragging, setIsDragging] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -228,10 +228,10 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
               <input
                 type="number"
                 min={1}
+                required
+                aria-required="true"
                 value={enrolled}
-                onChange={(e) =>
-                  setEnrolled(Math.max(1, Number(e.target.value) || 1))
-                }
+                onChange={(e) => setEnrolled(Number(e.target.value) || 0)}
               />
             </label>
           </div>
@@ -372,6 +372,11 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                   preview.subjects.length
                 )}
               </p>
+              {preview.warnings.length > 0 ? (
+                <ul className="ud-p ud-import-warnings">
+                  {preview.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
+                </ul>
+              ) : null}
 
               <ul className="ud-preview-list">
                 {preview.subjects.map((sub) => (

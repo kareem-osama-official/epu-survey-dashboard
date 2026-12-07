@@ -189,10 +189,12 @@ export function ComparePage() {
                     {pickedSubjects.map((sub, idx) => (
                       <td key={`${idx}-${sub.id}`}>
                         <BdiNumber
-                          value={`${calcParticipationRate(sub.respondents, sub.enrolled)}%`}
+                          value={calcParticipationRate(sub.respondents, sub.enrolled) === null
+                            ? '—'
+                            : `${calcParticipationRate(sub.respondents, sub.enrolled)}%`}
                         />{' '}
                         (<BdiNumber value={sub.respondents} />/
-                        <BdiNumber value={sub.enrolled} />)
+                        <BdiNumber value={sub.enrolled ?? '—'} />)
                       </td>
                     ))}
                   </tr>

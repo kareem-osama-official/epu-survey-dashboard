@@ -15,7 +15,8 @@ import type {
   SubjectAiReport,
   SubjectPeerStats,
 } from '@/types/survey';
-import { calcParticipationRate, formatDelta, formatScore } from '@/utils/formatters';
+import { calcParticipationRate, formatDelta, formatParticipationRate, formatScore } from '@/utils/formatters';
+import { calculateZScore } from '@/utils/statistics';
 import {
   calculatePolarizationIndex,
   calculateSubjectStdDev,
@@ -435,7 +436,7 @@ export function generateUniversityExecutiveInsights(
   };
 }
 
-/** محرك استعلام ذكي محلي ثنائي اللغة (Grounded Local RAG) */
+/** Local bilingual question answering using rules, keyword matching, and survey metrics. */
 export function answerQuestionLocally(
   rawQuestion: string,
   subjects: Subject[],
@@ -520,6 +521,7 @@ export function answerQuestionLocally(
     const sorted = mergeSort(peers, (a, b) => b.mean - a.mean);
     const rank = sorted.findIndex((p) => p.id === matchedSubject.id) + 1;
     const avgLevel = calculateAverage(peers.map((p) => p.mean));
+    const peerZScore = calculateZScore(matchedSubject.mean, peers.map((peer) => peer.mean));
     const report = analyzeSubjectWithAi(
       matchedSubject,
       {
@@ -527,7 +529,7 @@ export function answerQuestionLocally(
         levelAverage: avgLevel,
         rank,
         diffFromLevel: matchedSubject.mean - avgLevel,
-        zScore: 0,
+        zScore: peerZScore,
       },
       threshold,
       lang
@@ -537,7 +539,7 @@ export function answerQuestionLocally(
     const colName = getCollegeName(matchedSubject.college, lang);
     const lvlName = LEVELS_BY_LANG[lang][matchedSubject.level] ?? '';
     const instName = tInstructorName(matchedSubject.instructor, lang);
-    const turnout = calcParticipationRate(matchedSubject.respondents, matchedSubject.enrolled);
+    const turnout = formatParticipationRate(matchedSubject.respondents, matchedSubject.enrolled);
     const approxNote =
       approxSimilarity > 0
         ? lang === 'en'
@@ -554,8 +556,9 @@ export function answerQuestionLocally(
         `📊 **Course Analysis: "${courseName}"** (${colName} · ${lvlName})`,
         approxNote,
         `• Overall Mean: **${formatScore(matchedSubject.mean)} / 5** | Instructor: ${instName}`,
-        `• Turnout: **${turnout}%** (${matchedSubject.respondents} of ${matchedSubject.enrolled})`,
+        `• Turnout: **${turnout}** (${matchedSubject.respondents} of ${matchedSubject.enrolled ?? '—'})`,
         `• Academic Risk Score: **${report.riskLabel} (${report.riskScore}/100)**`,
+        `• Peer Z-Score: **${peerZScore.toFixed(2)}**`,
         `• Diagnosis: ${report.executiveSummary}`,
         report.recommendedActions[0]
           ? `• Priority Action: ${report.recommendedActions[0].title}`
@@ -569,8 +572,9 @@ export function answerQuestionLocally(
       `📊 **تحليل مادة «${courseName}»** (${colName} · ${lvlName}):`,
       approxNote,
       `• المتوسط العام: **${formatScore(matchedSubject.mean)} / 5** | المحاضر: ${instName}`,
-      `• نسبة المشاركة: **${turnout}%** (${matchedSubject.respondents} من ${matchedSubject.enrolled})`,
+      `• نسبة المشاركة: **${turnout}** (${matchedSubject.respondents} من ${matchedSubject.enrolled ?? '—'})`,
       `• درجة المخاطرة الأكاديمية: **${report.riskLabel} (${report.riskScore}/100)**`,
+      `• الدرجة المعيارية بين الأقران (Z): **${peerZScore.toFixed(2)}**`,
       `• التشخيص: ${report.executiveSummary}`,
       report.recommendedActions[0]
         ? `• التوصية الأساسية: ${report.recommendedActions[0].title}`
@@ -744,7 +748,7 @@ export function answerQuestionLocally(
     qLower.includes('sample')
   ) {
     const lowParticipation = subjects.filter(
-      (s) => calcParticipationRate(s.respondents, s.enrolled) < 30
+      (s) => (calcParticipationRate(s.respondents, s.enrolled) ?? 100) < 30
     );
     const highPolar = subjects.filter(
       (s) => calculatePolarizationIndex(calculateSubjectStdDev(s)) >= 55

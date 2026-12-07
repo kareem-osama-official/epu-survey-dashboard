@@ -98,7 +98,7 @@ export function AiAdvisorPage() {
             lang === 'en'
               ? `⚠️ Gemini unreachable (${errMsg}). Switched to local NLP engine:\n\n${fallback}`
               : `⚠️ تعذر الاتصال بـ Gemini (${errMsg})، تم التحويل تلقائيًا لمحرك التحليل المحلي:\n\n${fallback}`;
-          engineLabel = 'Offline Hybrid NLP (Fallback)';
+      engineLabel = 'Offline rules and Arabic keyword lexicon (Fallback)';
         }
       } else {
         answer = answerQuestionLocally(
@@ -107,7 +107,7 @@ export function AiAdvisorPage() {
           settings.threshold,
           lang
         );
-        engineLabel = 'Offline Hybrid NLP + RAG';
+      engineLabel = 'Offline rules and Arabic keyword lexicon';
       }
 
       setMessages((prev) => [

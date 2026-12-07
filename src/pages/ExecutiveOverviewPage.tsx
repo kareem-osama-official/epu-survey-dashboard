@@ -66,15 +66,12 @@ export function ExecutiveOverviewPage() {
 
   const levels = LEVELS_BY_LANG[lang];
 
-  const avgParticipation =
-    accessibleSubjects.length > 0
-      ? Math.round(
-          accessibleSubjects.reduce(
-            (acc, s) => acc + calcParticipationRate(s.respondents, s.enrolled),
-            0
-          ) / accessibleSubjects.length
-        )
-      : 0;
+  const knownParticipation = accessibleSubjects
+    .map((s) => calcParticipationRate(s.respondents, s.enrolled))
+    .filter((rate): rate is number => rate !== null);
+  const avgParticipation = knownParticipation.length > 0
+    ? Math.round(knownParticipation.reduce((acc, rate) => acc + rate, 0) / knownParticipation.length)
+    : null;
 
   const handleCellClick = (collegeId: string, levelIndex: number) => {
     setFilters({ ...filters, college: collegeId, level: levelIndex });
@@ -138,7 +135,7 @@ export function ExecutiveOverviewPage() {
           icon="users"
           label={t.kpiTotalResp}
           value={<BdiNumber value={insights.totalRespondents} />}
-          hint={t.avgParticipationSub(avgParticipation)}
+            hint={avgParticipation === null ? '—' : t.avgParticipationSub(avgParticipation)}
         />
         <KpiCard
           icon="star"

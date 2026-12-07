@@ -175,8 +175,10 @@ export async function exportSubjectToPdf(
       },
       {
         label: isEn ? 'Turnout' : 'نسبة المشاركة',
-        value: `${calcParticipationRate(subject.respondents, subject.enrolled)}%`,
-        sub: `${subject.respondents} / ${subject.enrolled} (${reliability.label})`,
+        value: calcParticipationRate(subject.respondents, subject.enrolled) === null
+          ? '—'
+          : `${calcParticipationRate(subject.respondents, subject.enrolled)}%`,
+        sub: `${subject.respondents} / ${subject.enrolled ?? '—'} (${reliability.label})`,
         bad: reliability.level === 'low',
       },
       {

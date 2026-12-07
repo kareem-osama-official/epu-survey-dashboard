@@ -4,9 +4,14 @@ export function formatScore(value: number): string {
 }
 
 /** حساب نسبة المشاركة المئوية بأمان */
-export function calcParticipationRate(respondents: number, enrolled: number): number {
-  if (enrolled <= 0) return 0;
+export function calcParticipationRate(respondents: number, enrolled: number | null): number | null {
+  if (enrolled === null || !Number.isFinite(enrolled) || enrolled <= 0) return null;
   return Math.min(100, Math.round((respondents / enrolled) * 100));
+}
+
+export function formatParticipationRate(respondents: number, enrolled: number | null): string {
+  const rate = calcParticipationRate(respondents, enrolled);
+  return rate === null ? '—' : `${rate}%`;
 }
 
 /** تنسيق الوقت الحالي بصيغة HH:MM */

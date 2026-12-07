@@ -62,10 +62,22 @@ export function isHighPolarization(polarizationIndex: number): boolean {
 /** تقييم موثوقية العينة بناءً على نسبة المشاركة */
 export function getSampleReliability(
   respondents: number,
-  enrolled: number,
+  enrolled: number | null,
   lang: Language = 'ar'
 ): SampleReliability {
   const rate = calcParticipationRate(respondents, enrolled);
+
+  if (rate === null) {
+    return {
+      rate: null,
+      level: 'unknown',
+      label: lang === 'en' ? 'Enrollment Unknown' : 'عدد المسجلين غير معروف',
+      note:
+        lang === 'en'
+          ? 'Enrollment data is unavailable, so turnout reliability cannot be assessed.'
+          : 'بيانات عدد المسجلين غير متاحة، لذلك لا يمكن تقدير موثوقية المشاركة.',
+    };
+  }
 
   if (rate < 30) {
     return {

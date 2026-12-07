@@ -10,6 +10,7 @@ import { CommentsPanel } from '@/components/subject/CommentsPanel';
 import { SectionBreakdown } from '@/components/subject/SectionBreakdown';
 import { SectionCards } from '@/components/subject/SectionCards';
 import { SubjectAiPanel } from '@/components/subject/SubjectAiPanel';
+import { AlgorithmsComparisonPanel } from '@/components/subject/AlgorithmsComparisonPanel';
 import { SubjectHero } from '@/components/subject/SubjectHero';
 import { useSurvey } from '@/context/SurveyContext';
 import { tCourseName, tInstructorName } from '@/i18n/dataTranslations';
@@ -130,7 +131,7 @@ export function SubjectDetailsPage() {
           icon="users"
           label={t.kpiSampleRel}
           value={<BdiNumber value={`${reliability.rate}%`} />}
-          hint={`${reliability.label} (${subject.respondents} ${t.ofWord} ${subject.enrolled})`}
+          hint={`${reliability.label} (${subject.respondents} ${t.ofWord} ${subject.enrolled ?? '—'})`}
           tone={reliability.level === 'low' ? 'bad' : undefined}
         />
         <KpiCard
@@ -185,7 +186,9 @@ export function SubjectDetailsPage() {
         </section>
       ) : null}
 
-      <SubjectAiPanel subject={subject} subjectId={subject.id} report={aiReport} />
+      <SubjectAiPanel subjectId={subject.id} report={aiReport} />
+
+      <AlgorithmsComparisonPanel subject={subject} />
 
       {referenceMatch ? (
         <section className="ud-panel ud-ref-panel">
