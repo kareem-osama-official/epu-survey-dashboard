@@ -35,7 +35,7 @@ const METADATA_ALIASES = {
   course: ['الماده', 'اسم الماده', 'المقرر', 'اسم المقرر', 'course', 'subject'],
   college: ['الكليه', 'college', 'faculty'],
   level: ['المستوي', 'الفرقه', 'السنه', 'level', 'year'],
-  instructor: ['المحاضر', 'الدكتور', 'استاذ الماده', 'عضو هيئه التدريس', 'instructor', 'professor'],
+  instructor: ['المحاضر', 'الدكتور', 'استاذ الماده', 'أستاذ المادة', 'استاذ المادة', 'عضو هيئه التدريس', 'instructor', 'professor'],
   enrolled: ['المسجلين', 'عدد المسجلين', 'عدد الطلاب', 'enrolled'],
 };
 
@@ -290,7 +290,7 @@ export function parseSurveyRows(
     const enrolled =
       Number.isFinite(rawEnrolled) && rawEnrolled >= respondents
         ? Math.round(rawEnrolled)
-        : Math.max(defaults.enrolled, respondents);
+        : 0;
 
     const sectionBuckets = new Map<string, { id: string; name: string; questions: Question[] }>();
 
@@ -347,8 +347,9 @@ export function parseSurveyRows(
     });
 
     const idPrefix = source === 'google_form' ? 'gf' : 'imp';
+    const stableId = `${idPrefix}-${college}-${level}-${normalizeArabic(courseName).replace(/[^\p{L}\p{N}]+/gu, '-')}`;
     subjects.push({
-      id: `${idPrefix}-${Date.now()}-${counter}`,
+      id: stableId,
       name: courseName,
       college,
       level,
@@ -358,7 +359,7 @@ export function parseSurveyRows(
       openCount: openCols.length,
       mean: overallMean,
       sections,
-      comments: comments.slice(0, 40),
+      comments,
       termHistory: [
         {
           term: ACADEMIC_TERMS[2],

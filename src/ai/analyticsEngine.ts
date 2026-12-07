@@ -435,7 +435,7 @@ export function generateUniversityExecutiveInsights(
   };
 }
 
-/** محرك استعلام ذكي محلي ثنائي اللغة (Grounded Local RAG) */
+/** Local bilingual question answering using rules, keyword matching, and survey metrics. */
 export function answerQuestionLocally(
   rawQuestion: string,
   subjects: Subject[],

@@ -80,13 +80,11 @@ export async function askGeminiAboutSurveys(
           `البيانات الإحصائية المجهولة للمقررات: ${contextJson}`,
         ].join('\n');
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-    trimmedKey
-  )}`;
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': trimmedKey },
     body: JSON.stringify({
       contents: [
         {

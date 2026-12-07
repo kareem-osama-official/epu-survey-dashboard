@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   aiMode: 'local',
   geminiApiKey: '',
-  autoSyncSeconds: 30,
+  autoSyncSeconds: 300,
 };
 
 const DEFAULT_FILTERS: FilterState = {
@@ -130,7 +130,8 @@ export function SurveyProvider({ children }: { children: ReactNode }) {
   const t = UI_TEXT[lang];
 
   const allSubjects = useMemo(() => {
-    const merged = [...googleFormSubjects, ...importedSubjects, ...DEMO_SUBJECTS];
+    const realSubjects = [...googleFormSubjects, ...importedSubjects];
+    const merged = realSubjects.length ? realSubjects : DEMO_SUBJECTS;
     return merged.map((sub) => {
       const ov = subjectOverrides[sub.id];
       return ov ? { ...sub, ...ov } : sub;

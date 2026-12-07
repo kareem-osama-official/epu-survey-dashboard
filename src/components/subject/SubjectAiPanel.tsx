@@ -3,9 +3,10 @@ import { factKey, QUALITY_RULES } from '@/ai/knowledgeBase';
 import {
   courseMean,
   createInitialPlannerState,
+  runAllPlanners,
   SECTION_IDS,
 } from '@/ai/search/improvementPlanner';
-import { dpKnapsack, type KnapItem } from '@/algorithms';
+import { backtrackingKnapsack, dpKnapsack, greedyKnapsack, type KnapItem } from '@/algorithms';
 import { BdiNumber } from '@/components/common/BdiNumber';
 import { Icon } from '@/components/common/Icon';
 import { useSurvey } from '@/context/SurveyContext';
@@ -21,7 +22,7 @@ interface SubjectAiPanelProps {
 }
 
 export function SubjectAiPanel({ subject, subjectId, report }: SubjectAiPanelProps) {
-  const { addActionPlan, actionPlans, notify, lang, t } = useSurvey();
+  const { addActionPlan, actionPlans, notify, lang, t, settings } = useSurvey();
   const [hoursBudget, setHoursBudget] = useState<number>(20);
 
   const clampedBudget = Math.min(60, Math.max(5, Math.round(hoursBudget || 5)));
@@ -62,6 +63,24 @@ export function SubjectAiPanel({ subject, subjectId, report }: SubjectAiPanelPro
       projectedMean: courseMean({ sectionMeans: nextSectionMeans, applied: [] }),
     };
   }, [subject, clampedBudget]);
+
+  const algorithmComparison = useMemo(() => {
+    const state = createInitialPlannerState(subject);
+    const planners = runAllPlanners(state, QUALITY_INTERVENTIONS, settings.threshold);
+    const items = QUALITY_INTERVENTIONS.map((item) => ({
+      id: item.id,
+      weight: item.costHours,
+      value: Math.round(item.effect * 1000),
+    }));
+    return {
+      planners,
+      knapsack: [
+        ['Greedy', greedyKnapsack(items, clampedBudget)],
+        ['DP', dpKnapsack(items, clampedBudget)],
+        ['Backtracking', backtrackingKnapsack(items, clampedBudget)],
+      ] as const,
+    };
+  }, [subject, clampedBudget, settings.threshold]);
 
   const existingTitles = new Set(
     actionPlans.filter((a) => a.subjectId === subjectId).map((a) => a.title)
@@ -124,6 +143,21 @@ export function SubjectAiPanel({ subject, subjectId, report }: SubjectAiPanelPro
       </div>
 
       <p className="ud-ai-summary">{report.executiveSummary}</p>
+
+      <div className="ud-ai-box">
+        <h3>مقارنة الخوارزميات</h3>
+        <ul className="ud-ai-ol">
+          {algorithmComparison.planners.map((result) => (
+            <li key={result.algorithm}>{result.algorithm.toUpperCase()}: {result.nodesExpanded} عقدة، تكلفة {result.totalCost} ساعة</li>
+          ))}
+        </ul>
+        <ul className="ud-ai-ol">
+          {algorithmComparison.knapsack.map(([name, result]) => (
+            <li key={name}>{name}: {result.totalWeight}/{clampedBudget} ساعة، قيمة {result.totalValue}</li>
+          ))}
+        </ul>
+        <p className="ud-astar-note">DP والجشع خارج قائمة الكتاب؛ التراجع على المجموعات هو المسار الوارد في الفصل 6 نحو subset-sum في الفصل 7.</p>
+      </div>
 
       <div className="ud-ai-cols">
         <div className="ud-ai-box is-good">
