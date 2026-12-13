@@ -174,19 +174,6 @@ const allPages = [
     ],
   },
   {
-    title: 'Union-Find | الاتحاد المنفصل',
-    category: 'هياكل البيانات',
-    complexity: 'find/union: O(α(n)) مطفأ لكل عملية · مساحة: O(n)',
-    book: 'Algorithms، الفصل 4.3، ص 77–79.',
-    what: 'يخزن ممثلًا لكل مجموعة منفصلة. ضغط المسار يقصر طريق العقدة إلى الجذر، والاتحاد حسب الرتبة يربط الشجرة الأقصر بالأطول.',
-    where: 'يستخدمه Kruskal لمعرفة ما إذا كانت إضافة حافة ستنشئ دورة في الشجرة الممتدة.',
-    why: 'يجعل أسئلة الاتصال ودمج المجموعات سريعة جدًا عبر سلسلة طويلة من العمليات.',
-    code: [
-      ['find — ضغط المسار', sourceBlock('int find(int value)', 17)],
-      ['unite — الاتحاد حسب الرتبة', sourceBlock('bool unite(int left, int right)', 19)],
-    ],
-  },
-  {
     title: 'Kruskal & MST Clustering | الشجرة الممتدة والتجميع',
     category: 'الرسوم البيانية',
     complexity: 'Kruskal: O(E log E) زمنًا · مساحة: O(V + E) · Union-Find مطفأ',
@@ -340,74 +327,52 @@ function takePage(titlePrefix) {
 const mergeSortPage = takePage('Merge Sort');
 const quickSortPage = takePage('Quick Sort');
 const insertionSortPage = takePage('Insertion Sort');
-quickSortPage.title = 'Quick Sort + Insertion Sort | الترتيب السريع والإدراج';
-quickSortPage.complexity =
-  'Quick Sort: O(n log n) متوقع وO(n²) أسوأ حالة · Insertion Sort: O(n²)، وO(n) أفضل حالة';
-quickSortPage.what +=
-  ' وعندما يصبح الجزء الجاري ترتيبه 10 عناصر أو أقل، يتحول التنفيذ إلى Insertion Sort.';
-quickSortPage.why +=
-  ' ويقلل Insertion Sort كلفة الاستدعاء التكراري للأجزاء القصيرة.';
-quickSortPage.code.push(...insertionSortPage.code);
-
 const binarySearchPage = takePage('Binary Search & Bounds');
+binarySearchPage.title = 'Binary Search | البحث الثنائي';
 const quickselectPage = takePage('Quickselect / Median');
+quickselectPage.title = 'Selection / Quickselect / Median | الاختيار والوسيط';
 const heapPage = takePage('Binary Heap & Top-K');
-const graphPage = takePage('Graph / Adjacency List');
-const unionFindPage = takePage('Union-Find');
+heapPage.title = 'Binary Heap / Priority Queue | الكومة وطابور الأولوية';
+const graphPage = takePage('Graph / Adjacency List / BFS');
+graphPage.title = 'Graph + Adjacency List | الرسم البياني وقائمة التجاور';
+graphPage.complexity =
+  'إضافة حافة: O(1) · المساحة: O(V + E) للعقد والحواف المخزنة';
+graphPage.book = 'Algorithms، الفصل 2.4، ص 34–36.';
+graphPage.what =
+  'يمثل المقررات كعقدًا والعلاقات بينها كحواف ذات أوزان. تخزن قائمة التجاور جيران كل عقدة فقط، مع وزن كل حافة.';
+graphPage.where =
+  'تمثل المقررات عقدًا، وتمثل الحواف مسافات التشابه بينها. تستخدم البنية نفسها في تجميع المقررات والعثور على مقرر مرجعي.';
+graphPage.why =
+  'لأن شبكة أقرب الجيران متناثرة، تخزن قائمة التجاور العلاقات الموجودة فقط بدل مصفوفة كاملة بين كل زوج من المقررات.';
+graphPage.code = [graphPage.code[0]];
 const kruskalPage = takePage('Kruskal & MST');
-kruskalPage.title = 'Kruskal MST + Union-Find + DFS | التجميع بالشجرة الممتدة';
-kruskalPage.what +=
-  ' ثم يستخدم DFS لاستخراج المكونات المتصلة بعد فصل الحواف الأثقل.';
-kruskalPage.code = [
-  ...unionFindPage.code,
-  ...kruskalPage.code,
-  ['DFS — استخراج المكونات المتصلة', graphPage.code[2][1]],
-];
-
+kruskalPage.title = 'Kruskal + Union-Find | الشجرة الممتدة والتجميع';
+kruskalPage.code.unshift(
+  ['Union-Find — ضغط المسار والاتحاد حسب الرتبة', sourceBlock('class DisjointSet', 37)]
+);
 const dijkstraPage = takePage('Dijkstra');
-const knapsackPage = takePage('Greedy Knapsack');
-const dynamicKnapsackPage = takePage('0/1 Knapsack DP');
-const backtrackingKnapsackPage = takePage('Backtracking Knapsack');
-knapsackPage.title = '0/1 Knapsack DP vs Greedy / Backtracking | مسألة الحقيبة';
-knapsackPage.complexity =
-  'Greedy: O(n log n) · DP: O(nW) زمنًا ومساحة · Backtracking: أسوأ حالة O(2ⁿ)';
-knapsackPage.book =
-  'مرجع المقرر: Algorithms، الفصول 4.1 و5–7؛ مقارنة تطبيقية بين استراتيجيات الحل.';
-knapsackPage.what =
-  `${knapsackPage.what} ${dynamicKnapsackPage.what} ${backtrackingKnapsackPage.what}`;
-knapsackPage.where =
-  `${knapsackPage.where} ${dynamicKnapsackPage.where} ${backtrackingKnapsackPage.where}`;
-knapsackPage.why =
-  `${knapsackPage.why} ${dynamicKnapsackPage.why} ${backtrackingKnapsackPage.why}`;
-knapsackPage.code = [
-  ...knapsackPage.code,
-  ...dynamicKnapsackPage.code,
-  ...backtrackingKnapsackPage.code,
-];
-
-const levenshteinPage = takePage('Levenshtein');
 const pages = [
   mergeSortPage,
   quickSortPage,
+  insertionSortPage,
   binarySearchPage,
   quickselectPage,
   heapPage,
+  graphPage,
   kruskalPage,
   dijkstraPage,
-  knapsackPage,
-  levenshteinPage,
 ];
 
 const overviewRows = [
   ['Merge Sort', 'ترتيب مستقر مضمون', 'O(n log n)'],
-  ['Quick Sort + Insertion Sort', 'ترتيب الأرقام مع تحسين الأجزاء الصغيرة', 'متوقع O(n log n)'],
-  ['Binary Search & Bounds', 'البحث والحدود في بيانات مرتبة', 'O(log n)'],
-  ['Quickselect / Median', 'اختيار رتبة أو وسيط دون ترتيب كامل', 'O(n) متوقع'],
-  ['Binary Heap / Top-K', 'الكومة واستخراج أفضل k عناصر', 'O(n log k)'],
-  ['Kruskal + Union-Find + DFS', 'الشجرة الممتدة وتجميع المقررات', 'O(E log E)'],
+  ['Quick Sort', 'ترتيب درجات رقمية قبل الاستعلامات الحدية', 'O(n log n) متوقع'],
+  ['Insertion Sort', 'ترتيب المقاطع القصيرة داخل Quick Sort', 'O(n²)'],
+  ['Binary Search', 'العثور على مقرر أو موضع حد بعد الترتيب', 'O(log n)'],
+  ['Selection / Quickselect / Median', 'اختيار الوسيط دون ترتيب جميع القيم', 'O(n) متوقع'],
+  ['Binary Heap / Priority Queue', 'أفضل k عناصر وأولوية الحالات', 'O(n log k)'],
+  ['Graph + Adjacency List', 'تمثيل علاقات التشابه بين المقررات', 'O(V + E) مساحة'],
+  ['Kruskal + Union-Find', 'بناء MST وتجميع المقررات', 'O(E log E)'],
   ['Dijkstra', 'أقصر مسار بأوزان غير سالبة', 'O((V + E) log V)'],
-  ['0/1 Knapsack: DP / Greedy / Backtracking', 'مقارنة اختيار تدخلات الميزانية', 'O(nW) إلى O(2ⁿ)'],
-  ['Levenshtein', 'قياس اختلاف أسماء المقررات', 'O(mn)'],
 ];
 
 const comparisonHelpers = [
@@ -428,18 +393,24 @@ const fullCodeSections = [
     ],
   },
   {
-    title: '2. Quick Sort + Insertion Sort | الترتيب السريع والإدراج',
+    title: '2. Quick Sort | الترتيب السريع',
     blocks: [
       ...comparisonHelpers,
-      ['Insertion Sort للأجزاء الصغيرة', 'void insertion_range('],
       ['Hoare Partition والمحور العشوائي', 'int hoare_partition('],
-      ['Quick Sort مع حد Insertion Sort', 'void quick_sort_range('],
-      ['واجهتا الترتيب في C++', 'int algo_insertion_sort('],
+      ['التقسيم التكراري للترتيب', 'void quick_sort_range('],
       ['واجهة Quick Sort في C++', 'int algo_quick_sort('],
     ],
   },
   {
-    title: '3. Binary Search & Bounds | البحث الثنائي والحدود',
+    title: '3. Insertion Sort | الترتيب بالإدراج',
+    blocks: [
+      ...comparisonHelpers,
+      ['إدراج كل عنصر في موضعه', 'void insertion_range('],
+      ['واجهة Insertion Sort في C++', 'int algo_insertion_sort('],
+    ],
+  },
+  {
+    title: '4. Binary Search | البحث الثنائي',
     blocks: [
       ...comparisonHelpers.slice(0, 3),
       ['البحث عن قيمة دقيقة', 'int algo_binary_search('],
@@ -447,7 +418,7 @@ const fullCodeSections = [
     ],
   },
   {
-    title: '4. Quickselect / Median | الاختيار السريع والوسيط',
+    title: '5. Selection / Quickselect / Median | الاختيار والوسيط',
     blocks: [
       ...comparisonHelpers,
       ['التقسيم الثلاثي واختيار الرتبة k', 'int quick_select_range('],
@@ -455,7 +426,7 @@ const fullCodeSections = [
     ],
   },
   {
-    title: '5. Binary Heap & Top-K | الكومة وأفضل العناصر',
+    title: '6. Binary Heap / Priority Queue | الكومة وطابور الأولوية',
     blocks: [
       ...comparisonHelpers,
       ['تمثيل الكومة', 'struct Heap'],
@@ -463,7 +434,7 @@ const fullCodeSections = [
       ['إنزال عنصر داخل الكومة', 'void heap_sift_down('],
       ['إنشاء الكومة', 'void* algo_heap_create('],
       ['إضافة عنصر', 'int algo_heap_push('],
-      ['إزالة أصغر عنصر', 'int algo_heap_pop('],
+      ['إزالة العنصر الأعلى أولوية', 'int algo_heap_pop('],
       ['قراءة رأس الكومة', 'int algo_heap_peek('],
       ['قراءة حجم الكومة', 'int algo_heap_size('],
       ['قراءة عنصر من الكومة', 'int algo_heap_get('],
@@ -472,13 +443,20 @@ const fullCodeSections = [
     ],
   },
   {
-    title: '6. Kruskal MST + Union-Find + DFS | الشجرة الممتدة والتجميع',
+    title: '7. Graph + Adjacency List | الرسم البياني وقائمة التجاور',
     blocks: [
-      ['تمثيل حافة الرسم البياني', 'struct Edge'],
+      ['تمثيل الحافة', 'struct Edge'],
+      ['قراءة الحواف', 'std::vector<Edge> read_edges('],
+      ['إضافة الحافة إلى قائمة التجاور', 'void add_undirected('],
+    ],
+  },
+  {
+    title: '8. Kruskal + Union-Find | الشجرة الممتدة والتجميع',
+    blocks: [
+      ['تمثيل الحافة', 'struct Edge'],
       ...comparisonHelpers.slice(0, 1),
       ['قراءة الحواف', 'std::vector<Edge> read_edges('],
       ['ترتيب الحواف الصالحة حسب الوزن', 'std::vector<Edge> sorted_valid_edges('],
-      ['إضافة حافة إلى قائمة التجاور', 'void add_undirected('],
       ['Union-Find مع ضغط المسار والرتبة', 'class DisjointSet'],
       ['إنشاء Union-Find', 'void* algo_uf_create('],
       ['إيجاد الممثل', 'int algo_uf_find('],
@@ -487,12 +465,10 @@ const fullCodeSections = [
       ['عدد المكونات', 'int algo_uf_count('],
       ['تحرير Union-Find', 'void algo_uf_destroy('],
       ['Kruskal لبناء الشجرة الممتدة', 'int algo_kruskal('],
-      ['DFS للمكونات المتصلة', 'int algo_dfs_components('],
-      ['تجميع MST بعد قطع الحواف الأثقل', 'int algo_mst_clusters('],
     ],
   },
   {
-    title: '7. Dijkstra | أقصر مسار',
+    title: '9. Dijkstra | أقصر مسار',
     blocks: [
       ['تمثيل الحافة', 'struct Edge'],
       ['قراءة الحواف', 'std::vector<Edge> read_edges('],
@@ -501,25 +477,6 @@ const fullCodeSections = [
       ['إضافة أقل مسافة إلى الكومة', 'void distance_heap_push('],
       ['إزالة أقل مسافة من الكومة', 'DistanceEntry distance_heap_pop('],
       ['Dijkstra وتحديث المسافات والأسلاف', 'int algo_dijkstra('],
-    ],
-  },
-  {
-    title: '8. 0/1 Knapsack | DP وGreedy وBacktracking',
-    blocks: [
-      ...comparisonHelpers.slice(0, 1),
-      ['نسبة القيمة إلى الوزن', 'double item_ratio('],
-      ['ترتيب العناصر حسب النسبة', 'void stable_sort_by_ratio('],
-      ['الحل الجشع', 'int algo_greedy_knapsack('],
-      ['البرمجة الديناميكية وإعادة بناء الحل', 'int algo_dp_knapsack('],
-      ['البحث مع حد علوي وتقليص الفروع', 'void knapsack_dfs('],
-      ['واجهة Backtracking وإرجاع العناصر', 'int algo_backtracking_knapsack('],
-    ],
-  },
-  {
-    title: '9. Levenshtein | مسافة التحرير',
-    blocks: [
-      ['المسافة باستخدام صفين', 'int algo_levenshtein('],
-      ['جدول البرمجة الديناميكية الكامل', 'int algo_levenshtein_table('],
     ],
   },
 ];
@@ -679,7 +636,7 @@ const html = `<!doctype html>
       <thead><tr><th>الخوارزمية</th><th>المهمة في المشروع</th><th>التعقيد/الفكرة</th></tr></thead>
       <tbody>${tableRows}</tbody>
     </table>
-    <div class="note"><b>جملة للمناقشة:</b> «اخترنا Merge Sort للترتيب المستقر، وQuick Sort مع Insertion Sort للأجزاء الصغيرة، والبحث الثنائي والحدود للبيانات المرتبة، وQuickselect للوسيط، والكومة لأفضل k؛ ثم Kruskal وUnion-Find وDFS للتجميع، وDijkstra لأقصر مسار، وDP/Greedy/Backtracking لمقارنة الحقيبة، وLevenshtein لتشابه الأسماء.»</div>
+    <div class="note"><b>جملة للمناقشة:</b> «الدليل يتناول الخوارزميات التسع نفسها بالترتيب: Merge Sort، Quick Sort، Insertion Sort، Binary Search، Selection/Quickselect للوسيط، Binary Heap/Priority Queue، Graph مع Adjacency List، Kruskal مع Union-Find، ثم Dijkstra.»</div>
     <footer class="source-note">للتفاصيل والتعقيدات المرجعية: docs/ALGORITHMS.md <span>${pages.length + 3}</span></footer>
   </article>
   ${codeAppendixPages
