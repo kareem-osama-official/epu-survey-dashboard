@@ -6,6 +6,7 @@
   "description": "منظومة ذكية لتحليل استبيانات تقييم المقررات وضمان الجودة - جامعة شرق بورسعيد الأهلية",
   "scripts": {
     "dev": "vite",
+    "build:wasm": "node scripts/build-wasm.mjs",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "test": "vitest run",

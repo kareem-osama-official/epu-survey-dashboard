@@ -15,10 +15,13 @@
 ```bash
 npm install
 npm run dev        # تشغيل خادم التطوير المحلي
+npm run build:wasm # إعادة توليد WebAssembly بعد تعديل مصدر C++
 npm run typecheck  # فحص أنواع TypeScript الصارم
 npm test           # تشغيل اختبارات الوحدة (Vitest)
 npm run build      # بناء نسخة الإنتاج لـ Vercel
 ```
+
+يتطلب `npm run build:wasm` تثبيت Emscripten SDK. ملف WebAssembly المضمّن محفوظ بالمستودع، لذلك لا يحتاج بناء Vite أو نشر Vercel إلى تثبيت المترجم.
 
 ## الربط المباشر بـ Google Forms
 
@@ -37,8 +40,10 @@ npm run build      # بناء نسخة الإنتاج لـ Vercel
 
 ## توثيق الخوارزميات والذكاء الاصطناعي المبني من الصفر
 
+تُنَفَّذ خوارزميات `src/algorithms/` وخوارزميات البحث الخمس لتخطيط التحسين بلغة C++ وتُشغَّل داخل المتصفح عبر WebAssembly. ملف الوحدة المضمّن يُحدَّث من مصدر C++ بواسطة `npm run build:wasm` عند توفر Emscripten؛ ويظل بناء Vite والنشر باستخدام الملف المولّد المرفق بالمستودع. محرك الاستدلال المنطقي وقاعدة القواعد في `src/ai/knowledgeBase.ts` يظلان TypeScript.
+
 تم دمج مكتبة خوارزميات مدمجة من الصفر ومحرك ذكاء اصطناعي هجين يضم الاستدلال المنطقي والتخطيط عبر `A*` و`0/1 Knapsack DP` وعنقدة MST و`Dijkstra` ووكيل جودة ذكي مباشرة داخل مزايا اللوحة:
 
-- **[docs/ALGORITHMS.md](docs/ALGORITHMS.md)**: جدول مرجعي يربط كل خوارزمية (Merge/Quick/Insertion Sort، `binarySearch`/`lowerBound`/`upperBound`، Quickselect/Median، BinaryHeap، Union-Find، Kruskal MST Clustering، Dijkstra، 0/1 Knapsack، وLevenshtein) بموضع استخدامها الفعلي في الواجهة والتعقيد النظري والفصل الدراسي.
+- **[docs/ALGORITHMS.md](docs/ALGORITHMS.md)**: جدول مرجعي يربط خوارزميات C++ (الترتيب والبحث، Quickselect/Median، BinaryHeap، Union-Find، BFS/DFS، Kruskal/MST، Dijkstra، Knapsack، Levenshtein، وBFS/DFS/UCS/Greedy/A* للتخطيط) بموضع الاستخدام والغرض والتعقيد.
 - **[docs/AI.md](docs/AI.md)**: توثيق وكيل ضمان الجودة وفق إطار **PEAS** والأبعاد السبعة لبيئة المهمة، ونوع الوكيل الهجين (بما فيه **Learning Agent**)، وصياغة مسألة البحث، وإثباتي المقبولية والاتساق لدالة الاستدلال `h(n)`، وقواعد قاعدة المعرفة، ومثال تطبيقي للاستدلال الأمامي على مقرر فعلي.
 - **[docs/EPU_Survey_AI_Project_Guide.pdf](docs/EPU_Survey_AI_Project_Guide.pdf)**: الدليل الشامل ثنائي اللغة (عربي + إنجليزي) للمشروع مع شرح مفاهيم `Big-O` وأسئلة المناقشة المتوقعة وإجاباتها النموذجية وفق مرجعَي المادتين.

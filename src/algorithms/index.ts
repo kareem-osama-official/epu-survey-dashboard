@@ -52,3 +52,5 @@ export {
   levenshteinTable,
   similarity,
 } from './editDistance';
+
+export { initializeAlgorithms } from './wasmRuntime';

@@ -1,33 +1,13 @@
-import { BinaryHeap, lowerBound, measure } from '@/algorithms';
+import {
+  allocateFloat64,
+  allocateInt32,
+  freePointers,
+  getAlgorithmsWasm,
+  readFloat64,
+  readInt32,
+} from '@/algorithms/wasmRuntime';
 import type { Intervention, SectionTargetId } from '@/data/interventions';
 import type { Subject } from '@/types/survey';
-
-/**
- * ============================================================================
- * State-Space Search Formulation (AI Ch3 & Ch4 – Course Quality Improvement)
- * ============================================================================
- * - State: { sectionMeans: Record<SectionTargetId, number>; applied: string[] (sorted intervention ids) }
- * - Initial State: Subject section means mapped onto the 5 sections (any omitted section defaults to subject.mean so courseMean stays unchanged).
- * - Actions: Unapplied interventions i in Catalog where nextApplied = mergeSort([...applied, i.id]).
- * - Transition Model (Result): sectionMeans[i.targetSection] = min(5, sectionMeans[i.targetSection] + i.effect).
- * - Goal Test: courseMean(state) >= threshold, where courseMean(s) = average of the 5 sections.
- * - Step / Path Cost: g(n) = sum of costHours of applied interventions.
- *
- * Admissibility & Consistency Proofs for h(n) (AIP331 Ch3 p.85, Ch4 p.89 & p.107):
- * - Heuristic: h(n) = max(0, threshold - courseMean(n)) / bestRate
- *   where bestRate = max over remaining unapplied interventions of (effect / 5) / costHours.
- * - Admissibility — h(n) <= h*(n): Because each action increases at most one of the 5 sections
- *   by at most `effect` (capped at 5), its contribution to `courseMean` is at most `effect / 5`.
- *   Therefore no remaining intervention can raise `courseMean` faster than `bestRate` per hour,
- *   so reaching `threshold` requires at least `gap / bestRate` hours (never overestimates).
- * - Consistency (Monotonicity) for A* Graph Search — h(A) - h(B) <= g(A -> B):
- *   Stepping from state A to child B applies an action with cost c = g(A -> B), leaving a strictly
- *   smaller remaining set in B, so `bestRate(B) <= bestRate(A)`. Furthermore, the mean increase
- *   satisfies delta = courseMean(B) - courseMean(A) <= bestRate(A) * c. Because gap(A) - gap(B) <= delta
- *   and gap(B) / bestRate(B) >= gap(B) / bestRate(A), we obtain:
- *   h(A) - h(B) <= (gap(A) - gap(B)) / bestRate(A) <= delta / bestRate(A) <= c = g(A -> B).
- * ============================================================================
- */
 
 export const SECTION_IDS: readonly SectionTargetId[] = [
   'course',
@@ -60,21 +40,22 @@ export interface PlannerResult {
   ms: number;
 }
 
-interface SearchNode {
-  state: PlannerState;
-  plan: Intervention[];
-  cost: number;
-  priority: number;
-}
+const algorithmCodes: Record<PlannerAlgorithmName, number> = {
+  bfs: 0,
+  dfs: 1,
+  ucs: 2,
+  greedy: 3,
+  astar: 4,
+};
 
-const compareStrings = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const sectionIndices: Record<SectionTargetId, number> = {
+  course: 0,
+  book: 1,
+  teach: 2,
+  lab: 3,
+  exam: 4,
+};
 
-/**
- * @book AI Ch3 – Initial State Construction
- * @time O(1)
- * @space O(1)
- * تحويل بيانات المقرر إلى حالة بحث مبدئية تضم متوسطات المحاور الخمسة.
- */
 export function createInitialPlannerState(subject: Subject): PlannerState {
   const sectionMeans: Record<SectionTargetId, number> = {
     course: subject.mean,
@@ -84,451 +65,174 @@ export function createInitialPlannerState(subject: Subject): PlannerState {
     exam: subject.mean,
   };
 
-  for (const sec of subject.sections) {
-    if (SECTION_IDS.includes(sec.id as SectionTargetId)) {
-      sectionMeans[sec.id as SectionTargetId] = sec.mean;
+  for (const section of subject.sections) {
+    if (SECTION_IDS.includes(section.id as SectionTargetId)) {
+      sectionMeans[section.id as SectionTargetId] = section.mean;
     }
   }
 
   return { sectionMeans, applied: [] };
 }
 
-/**
- * @book AI Ch3 – Course Mean Evaluation Function
- * @time O(1)
- * @space O(1)
- * حساب المتوسط العام للحالة عبر متوسط المحاور الأكاديمية الخمسة.
- */
 export function courseMean(state: PlannerState): number {
-  let sum = 0;
-  for (const id of SECTION_IDS) {
-    sum += state.sectionMeans[id] ?? 0;
-  }
-  return sum / SECTION_IDS.length;
+  return (
+    SECTION_IDS.reduce((sum, id) => sum + (state.sectionMeans[id] ?? 0), 0) /
+    SECTION_IDS.length
+  );
 }
 
-function stateKey(state: PlannerState): string {
-  return state.applied.join(',');
-}
-
-function applyIntervention(
-  state: PlannerState,
-  intervention: Intervention
-): PlannerState {
-  const prev = state.sectionMeans[intervention.targetSection] ?? 0;
-  const nextMeans: Record<SectionTargetId, number> = {
-    ...state.sectionMeans,
-    [intervention.targetSection]: Math.min(5, prev + intervention.effect),
-  };
-
-  // state.applied مرتبة بالفعل، لذا ندرج المعرف الجديد في موضعه الصحيح عبر lowerBound في O(log k)
-  const insertAt = lowerBound(state.applied, intervention.id, compareStrings);
-  const nextApplied = [
-    ...state.applied.slice(0, insertAt),
-    intervention.id,
-    ...state.applied.slice(insertAt),
-  ];
-
-  return {
-    sectionMeans: nextMeans,
-    applied: nextApplied,
-  };
-}
-
-function remainingInterventions(
-  state: PlannerState,
+function makePlannerInputs(
+  initialState: PlannerState,
   interventions: readonly Intervention[]
-): Intervention[] {
-  const used = new Set(state.applied);
-  return interventions.filter((it) => !used.has(it.id));
+): {
+  means: number;
+  effects: number;
+  costs: number;
+  targets: number;
+  used: number;
+} {
+  const applied = new Set(initialState.applied);
+  return {
+    means: allocateFloat64(
+      SECTION_IDS.map((section) => initialState.sectionMeans[section] ?? 0)
+    ),
+    effects: allocateFloat64(interventions.map((item) => item.effect)),
+    costs: allocateFloat64(interventions.map((item) => item.costHours)),
+    targets: allocateInt32(
+      interventions.map((item) => sectionIndices[item.targetSection])
+    ),
+    used: allocateInt32(
+      interventions.map((item) => Number(applied.has(item.id)))
+    ),
+  };
 }
 
-/**
- * @book AI Ch4 – Admissible Heuristic for Improvement Planning
- * @time O(|Interventions|)
- * @space O(1)
- * حساب دالة الاستدلال المقبولة h(n) التي تقدر الحد الأدنى النظري للساعات اللازمة للوصول إلى الحد المستهدف.
- */
 export function improvementHeuristic(
   state: PlannerState,
   interventions: readonly Intervention[],
   threshold: number
 ): number {
-  const gap = Math.max(0, threshold - courseMean(state));
-  if (gap === 0) return 0;
-
-  const remaining = remainingInterventions(state, interventions);
-  let bestRate = 0;
-
-  for (const action of remaining) {
-    if (action.costHours > 0 && action.effect > 0) {
-      const rate = action.effect / SECTION_IDS.length / action.costHours;
-      if (rate > bestRate) bestRate = rate;
-    }
+  const inputs = makePlannerInputs(state, interventions);
+  try {
+    return getAlgorithmsWasm()._algo_planner_heuristic(
+      inputs.means,
+      inputs.effects,
+      inputs.costs,
+      inputs.used,
+      interventions.length,
+      threshold
+    );
+  } finally {
+    freePointers(
+      inputs.means,
+      inputs.effects,
+      inputs.costs,
+      inputs.targets,
+      inputs.used
+    );
   }
-
-  if (bestRate <= 0) return Infinity;
-  return gap / bestRate;
 }
 
-function finalizeResult(
+function runPlanner(
   algorithm: PlannerAlgorithmName,
-  found: boolean,
-  node: SearchNode,
-  nodesExpanded: number,
-  maxFrontier: number,
-  ms: number
+  initialState: PlannerState,
+  interventions: readonly Intervention[],
+  threshold: number
 ): PlannerResult {
-  return {
-    algorithm,
-    found,
-    plan: node.plan,
-    totalCost: node.cost,
-    finalMean: courseMean(node.state),
-    nodesExpanded,
-    maxFrontier,
-    ms,
-  };
+  const module = getAlgorithmsWasm();
+  const inputs = makePlannerInputs(initialState, interventions);
+  const planOutput = allocateInt32(new Int32Array(interventions.length));
+  const resultOutput = allocateFloat64(new Float64Array(5));
+  const start = performance.now();
+  try {
+    const planLength = module._algo_plan(
+      algorithmCodes[algorithm],
+      inputs.means,
+      inputs.effects,
+      inputs.costs,
+      inputs.targets,
+      inputs.used,
+      interventions.length,
+      threshold,
+      planOutput,
+      resultOutput
+    );
+    if (planLength < 0) {
+      throw new Error(`The C++ ${algorithm} planner rejected its input.`);
+    }
+    const [found, totalCost, finalMean, nodesExpanded, maxFrontier] =
+      readFloat64(resultOutput, 5);
+    return {
+      algorithm,
+      found: found === 1,
+      plan: readInt32(planOutput, planLength).map(
+        (index) => interventions[index] as Intervention
+      ),
+      totalCost: totalCost ?? 0,
+      finalMean: finalMean ?? courseMean(initialState),
+      nodesExpanded: nodesExpanded ?? 0,
+      maxFrontier: maxFrontier ?? 0,
+      ms: performance.now() - start,
+    };
+  } finally {
+    freePointers(
+      inputs.means,
+      inputs.effects,
+      inputs.costs,
+      inputs.targets,
+      inputs.used,
+      planOutput,
+      resultOutput
+    );
+  }
 }
 
-/**
- * @book AI Ch3 – Breadth-First Graph Search (BFS)
- * @time O(2^n) worst-case across distinct intervention subsets
- * @space O(2^n)
- * البحث بالعرض أولاً لإيجاد أقصر خطة من حيث عدد التدخلات للوصول إلى حد الجودة المستهدف.
- */
 export function bfs(
   initialState: PlannerState,
   interventions: readonly Intervention[],
   threshold: number
 ): PlannerResult {
-  const { result, ms } = measure(() => {
-    const startNode: SearchNode = {
-      state: initialState,
-      plan: [],
-      cost: 0,
-      priority: 0,
-    };
-
-    if (courseMean(initialState) >= threshold) {
-      return { found: true, node: startNode, nodesExpanded: 1, maxFrontier: 1 };
-    }
-
-    const queue: SearchNode[] = [startNode];
-    const explored = new Set<string>([stateKey(initialState)]);
-    let head = 0;
-    let nodesExpanded = 0;
-    let maxFrontier = 1;
-    let bestFallback = startNode;
-    let bestFallbackMean = courseMean(initialState);
-
-    while (head < queue.length) {
-      const frontierSize = queue.length - head;
-      if (frontierSize > maxFrontier) maxFrontier = frontierSize;
-
-      const current = queue[head++] as SearchNode;
-      nodesExpanded += 1;
-
-      const curMean = courseMean(current.state);
-      if (curMean > bestFallbackMean) {
-        bestFallbackMean = curMean;
-        bestFallback = current;
-      }
-
-      for (const action of remainingInterventions(current.state, interventions)) {
-        const nextState = applyIntervention(current.state, action);
-        const key = stateKey(nextState);
-        if (explored.has(key)) continue;
-
-        explored.add(key);
-        const nextNode: SearchNode = {
-          state: nextState,
-          plan: [...current.plan, action],
-          cost: current.cost + action.costHours,
-          priority: 0,
-        };
-
-        const nextMean = courseMean(nextState);
-        if (nextMean >= threshold) {
-          return {
-            found: true,
-            node: nextNode,
-            nodesExpanded,
-            maxFrontier: Math.max(maxFrontier, queue.length - head + 1),
-          };
-        }
-
-        if (nextMean > bestFallbackMean) {
-          bestFallbackMean = nextMean;
-          bestFallback = nextNode;
-        }
-
-        queue.push(nextNode);
-      }
-    }
-
-    return { found: false, node: bestFallback, nodesExpanded, maxFrontier };
-  });
-
-  return finalizeResult(
-    'bfs',
-    result.found,
-    result.node,
-    result.nodesExpanded,
-    result.maxFrontier,
-    ms
-  );
+  return runPlanner('bfs', initialState, interventions, threshold);
 }
 
-/**
- * @book AI Ch3 – Depth-Limited Search (DFS)
- * @time O(2^n) worst-case, depth limited to catalog length
- * @space O(n) active stack + explored subset table
- * البحث بالعمق المحدود بعدد التدخلات مع مجموعة الحالات المستكشفة (Applied-ID Keyed).
- */
 export function dfs(
   initialState: PlannerState,
   interventions: readonly Intervention[],
   threshold: number
 ): PlannerResult {
-  const maxDepth = interventions.length;
-  const { result, ms } = measure(() => {
-    const startNode: SearchNode = {
-      state: initialState,
-      plan: [],
-      cost: 0,
-      priority: 0,
-    };
-
-    if (courseMean(initialState) >= threshold) {
-      return { found: true, node: startNode, nodesExpanded: 1, maxFrontier: 1 };
-    }
-
-    const stack: SearchNode[] = [startNode];
-    const explored = new Set<string>([stateKey(initialState)]);
-    let nodesExpanded = 0;
-    let maxFrontier = 1;
-    let bestFallback = startNode;
-    let bestFallbackMean = courseMean(initialState);
-
-    while (stack.length > 0) {
-      if (stack.length > maxFrontier) maxFrontier = stack.length;
-
-      const current = stack.pop() as SearchNode;
-      nodesExpanded += 1;
-
-      const curMean = courseMean(current.state);
-      if (curMean > bestFallbackMean) {
-        bestFallbackMean = curMean;
-        bestFallback = current;
-      }
-
-      if (curMean >= threshold) {
-        return { found: true, node: current, nodesExpanded, maxFrontier };
-      }
-
-      if (current.plan.length >= maxDepth) continue;
-
-      const candidates = remainingInterventions(current.state, interventions);
-      for (let i = candidates.length - 1; i >= 0; i--) {
-        const action = candidates[i] as Intervention;
-        const nextState = applyIntervention(current.state, action);
-        const key = stateKey(nextState);
-        if (explored.has(key)) continue;
-
-        explored.add(key);
-        const nextNode: SearchNode = {
-          state: nextState,
-          plan: [...current.plan, action],
-          cost: current.cost + action.costHours,
-          priority: 0,
-        };
-        stack.push(nextNode);
-      }
-    }
-
-    return { found: false, node: bestFallback, nodesExpanded, maxFrontier };
-  });
-
-  return finalizeResult(
-    'dfs',
-    result.found,
-    result.node,
-    result.nodesExpanded,
-    result.maxFrontier,
-    ms
-  );
+  return runPlanner('dfs', initialState, interventions, threshold);
 }
 
-function runPrioritySearch(
-  algorithm: 'ucs' | 'greedy' | 'astar',
-  initialState: PlannerState,
-  interventions: readonly Intervention[],
-  threshold: number
-): PlannerResult {
-  const scoreFn = (state: PlannerState, gCost: number): number => {
-    if (algorithm === 'ucs') return gCost;
-    const h = improvementHeuristic(state, interventions, threshold);
-    if (algorithm === 'greedy') return h;
-    return gCost + h;
-  };
-
-  const { result, ms } = measure(() => {
-    const startNode: SearchNode = {
-      state: initialState,
-      plan: [],
-      cost: 0,
-      priority: scoreFn(initialState, 0),
-    };
-
-    if (courseMean(initialState) >= threshold) {
-      return { found: true, node: startNode, nodesExpanded: 1, maxFrontier: 1 };
-    }
-
-    const frontier = new BinaryHeap<SearchNode>(
-      (a, b) =>
-        a.priority - b.priority ||
-        (algorithm === 'astar'
-          ? b.cost - a.cost
-          : a.cost - b.cost)
-    );
-    frontier.push(startNode);
-
-    const explored = new Set<string>();
-    const bestCostSeen = new Map<string, number>([[stateKey(initialState), 0]]);
-
-    let nodesExpanded = 0;
-    let maxFrontier = 1;
-    let bestFallback = startNode;
-    let bestFallbackMean = courseMean(initialState);
-
-    while (!frontier.isEmpty()) {
-      if (frontier.size > maxFrontier) maxFrontier = frontier.size;
-
-      const current = frontier.pop();
-      if (!current) break;
-
-      const curKey = stateKey(current.state);
-      if (explored.has(curKey)) continue;
-      explored.add(curKey);
-      nodesExpanded += 1;
-
-      const curMean = courseMean(current.state);
-      if (curMean > bestFallbackMean) {
-        bestFallbackMean = curMean;
-        bestFallback = current;
-      }
-
-      if (curMean >= threshold) {
-        return { found: true, node: current, nodesExpanded, maxFrontier };
-      }
-
-      for (const action of remainingInterventions(current.state, interventions)) {
-        const nextState = applyIntervention(current.state, action);
-        const key = stateKey(nextState);
-        if (explored.has(key)) continue;
-
-        const nextCost = current.cost + action.costHours;
-        const prevCost = bestCostSeen.get(key);
-        if (prevCost !== undefined && nextCost >= prevCost) continue;
-
-        const priority = scoreFn(nextState, nextCost);
-        if (priority === Infinity && algorithm !== 'ucs') {
-          // حالة ميتة لم تصل للهدف رغم استنفاد كل التدخلات؛ نسجلها فقط كأفضل بديل إن تحسن المتوسط
-          const deadMean = courseMean(nextState);
-          if (deadMean > bestFallbackMean) {
-            bestFallbackMean = deadMean;
-            bestFallback = {
-              state: nextState,
-              plan: [...current.plan, action],
-              cost: nextCost,
-              priority,
-            };
-          }
-          continue;
-        }
-
-        bestCostSeen.set(key, nextCost);
-        frontier.push({
-          state: nextState,
-          plan: [...current.plan, action],
-          cost: nextCost,
-          priority,
-        });
-      }
-    }
-
-    return { found: false, node: bestFallback, nodesExpanded, maxFrontier };
-  });
-
-  return finalizeResult(
-    algorithm,
-    result.found,
-    result.node,
-    result.nodesExpanded,
-    result.maxFrontier,
-    ms
-  );
-}
-
-/**
- * @book AI Ch3 – Uniform-Cost Search (UCS)
- * @time O(2^n log 2^n) worst-case, optimal w.r.t. g(n) = costHours
- * @space O(2^n)
- * البحث موحد التكلفة باستخدام BinaryHeap لإيجاد خطة التحسين الأقل تكلفة بالساعات (حل أمثل).
- */
 export function uniformCostSearch(
   initialState: PlannerState,
   interventions: readonly Intervention[],
   threshold: number
 ): PlannerResult {
-  return runPrioritySearch('ucs', initialState, interventions, threshold);
+  return runPlanner('ucs', initialState, interventions, threshold);
 }
 
-/**
- * @book AI Ch4 – Greedy Best-First Search
- * @time O(2^n log 2^n) worst-case, guided strictly by h(n)
- * @space O(2^n)
- * البحث الجشع بالأفضلية أولاً المعتمد على دالة الاستدلال h(n) فقط (سريع لكنه لا يضمن المثالية).
- */
 export function greedyBestFirst(
   initialState: PlannerState,
   interventions: readonly Intervention[],
   threshold: number
 ): PlannerResult {
-  return runPrioritySearch('greedy', initialState, interventions, threshold);
+  return runPlanner('greedy', initialState, interventions, threshold);
 }
 
-/**
- * @book AI Ch4 – A* Informed Heuristic Search
- * @time O(b^d) bounded tightly by admissible h(n), guarantees optimal cost
- * @space O(b^d)
- * خوارزمية A* المعتمدة على f(n) = g(n) + h(n) مع دالة استدلال مقبولة وكومة ثنائية لضمان الحل الأمثل بأقل توسع.
- */
 export function aStar(
   initialState: PlannerState,
   interventions: readonly Intervention[],
   threshold: number
 ): PlannerResult {
-  return runPrioritySearch('astar', initialState, interventions, threshold);
+  return runPlanner('astar', initialState, interventions, threshold);
 }
 
-/**
- * @book AI Ch3 & Ch4 – Comparative Search Suite
- * @time Sum of 5 search algorithms
- * @space Sum of frontier/explored tables
- * تشغيل الخوارزميات الخمس (BFS, DFS, UCS, Greedy, A*) للمقارنة المعيارية على نفس المقرر.
- */
 export function runAllPlanners(
   initialState: PlannerState,
   interventions: readonly Intervention[],
   threshold: number
 ): PlannerResult[] {
-  return [
-    bfs(initialState, interventions, threshold),
-    dfs(initialState, interventions, threshold),
-    uniformCostSearch(initialState, interventions, threshold),
-    greedyBestFirst(initialState, interventions, threshold),
-    aStar(initialState, interventions, threshold),
-  ];
+  return (['bfs', 'dfs', 'ucs', 'greedy', 'astar'] as const).map((algorithm) =>
+    runPlanner(algorithm, initialState, interventions, threshold)
+  );
 }

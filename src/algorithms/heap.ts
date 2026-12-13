@@ -1,155 +1,119 @@
-import { countCompare, swapInPlace, type OpCounter } from './complexity';
+import {
+  allocateInt32,
+  freePointers,
+  getAlgorithmsWasm,
+  withComparator,
+  withMetrics,
+} from './wasmRuntime';
+import type { OpCounter } from './complexity';
 import type { Comparator } from './sorting';
 
+const heapFinalizer =
+  typeof FinalizationRegistry === 'undefined'
+    ? undefined
+    : new FinalizationRegistry<number>((handle) => {
+        getAlgorithmsWasm()._algo_heap_destroy(handle);
+      });
+
 /**
- * @book Algorithms Ch2.2 – Binary Heap Priority Queue
- * @time O(log n) push/pop, O(1) peek/size
- * @space O(n)
- * بنية كومة ثنائية (Binary Heap) لإدارة طابور الأولوية حسب دالة المقارنة المعطاة.
+ * Binary heap whose ordering and sift operations run in C++.
  */
 export class BinaryHeap<T> {
-  private data: T[] = [];
+  private readonly module = getAlgorithmsWasm();
+  private readonly values = new Map<number, T>();
   private readonly cmp: Comparator<T>;
   private readonly counter?: OpCounter;
+  private handle: number;
+  private nextId = 0;
 
   constructor(cmp: Comparator<T>, counter?: OpCounter) {
     this.cmp = cmp;
     this.counter = counter;
+    this.handle = this.module._algo_heap_create();
+    if (!this.handle) throw new Error('Unable to allocate a C++ binary heap.');
+    heapFinalizer?.register(this, this.handle, this);
   }
 
-  /**
-   * @book Algorithms Ch2.2 – Heap Size
-   * @time O(1)
-   * @space O(1)
-   * إرجاع عدد العناصر المخزنة حاليًا داخل الكومة.
-   */
   get size(): number {
-    return this.data.length;
+    return this.module._algo_heap_size(this.handle);
   }
 
-  /**
-   * @book Algorithms Ch2.2 – Is Heap Empty
-   * @time O(1)
-   * @space O(1)
-   * التحقق مما إذا كانت الكومة فارغة.
-   */
   isEmpty(): boolean {
-    return this.data.length === 0;
+    return this.size === 0;
   }
 
-  /**
-   * @book Algorithms Ch2.2 – Peek Minimum
-   * @time O(1)
-   * @space O(1)
-   * قراءة العنصر الأعلى أولوية في جذر الكومة دون حذفه.
-   */
   peek(): T | undefined {
-    return this.data[0];
+    const id = this.module._algo_heap_peek(this.handle);
+    return id < 0 ? undefined : this.values.get(id);
   }
 
-  /**
-   * @book Algorithms Ch2.2 – Heap Push & SiftUp
-   * @time O(log n)
-   * @space O(1) amortized
-   * إدراج عنصر جديد ثم رفعه لأعلى حتى تتحقق خاصية الكومة.
-   */
   push(item: T): void {
-    this.data.push(item);
-    this.siftUp(this.data.length - 1);
+    const id = this.nextId++;
+    this.values.set(id, item);
+    try {
+      this.compareCall(() =>
+        withMetrics(this.counter, (metrics) =>
+          this.module._algo_heap_push(this.handle, id, metrics)
+        )
+      );
+    } catch (error) {
+      this.values.delete(id);
+      throw error;
+    }
   }
 
-  /**
-   * @book Algorithms Ch2.2 – Heap Pop & SiftDown
-   * @time O(log n)
-   * @space O(1)
-   * استخراج العنصر الأعلى أولوية وإعادة موازنة الكومة من الجذر للأسفل.
-   */
   pop(): T | undefined {
-    if (this.data.length === 0) return undefined;
-    const top = this.data[0] as T;
-    const last = this.data.pop() as T;
-    if (this.data.length > 0) {
-      this.data[0] = last;
-      this.siftDown(0);
-    }
-    return top;
+    const id = this.compareCall(() =>
+      withMetrics(this.counter, (metrics) =>
+        this.module._algo_heap_pop(this.handle, metrics)
+      )
+    );
+    if (id < 0) return undefined;
+    const item = this.values.get(id);
+    this.values.delete(id);
+    return item;
   }
 
-  /**
-   * @book Algorithms Ch2.2 – Heap Snapshot
-   * @time O(n)
-   * @space O(n)
-   * إرجاع نسخة من المصفوفة الداخلية للكومة دون السماح بتعديلها من الخارج.
-   */
   toArray(): T[] {
-    return [...this.data];
+    const size = this.size;
+    return Array.from({ length: size }, (_, index) => {
+      const id = this.module._algo_heap_get(this.handle, index);
+      const item = this.values.get(id);
+      if (item === undefined && !this.values.has(id)) {
+        throw new Error('The C++ binary heap returned an unknown item index.');
+      }
+      return item as T;
+    });
   }
 
-  private siftUp(index: number): void {
-    let idx = index;
-    while (idx > 0) {
-      const parent = Math.floor((idx - 1) / 2);
-      if (
-        countCompare(
-          this.cmp,
-          this.data[idx] as T,
-          this.data[parent] as T,
-          this.counter
-        ) < 0
-      ) {
-        swapInPlace(this.data, idx, parent, this.counter);
-        idx = parent;
-      } else {
-        break;
-      }
-    }
+  dispose(): void {
+    if (!this.handle) return;
+    heapFinalizer?.unregister(this);
+    this.module._algo_heap_destroy(this.handle);
+    this.handle = 0;
+    this.values.clear();
   }
 
-  private siftDown(index: number): void {
-    let idx = index;
-    const n = this.data.length;
-
-    while (true) {
-      const left = idx * 2 + 1;
-      const right = idx * 2 + 2;
-      let best = idx;
-
-      if (
-        left < n &&
-        countCompare(
-          this.cmp,
-          this.data[left] as T,
-          this.data[best] as T,
-          this.counter
-        ) < 0
-      ) {
-        best = left;
-      }
-
-      if (
-        right < n &&
-        countCompare(
-          this.cmp,
-          this.data[right] as T,
-          this.data[best] as T,
-          this.counter
-        ) < 0
-      ) {
-        best = right;
-      }
-
-      if (best === idx) break;
-      swapInPlace(this.data, idx, best, this.counter);
-      idx = best;
-    }
+  private compareCall<R>(run: () => R): R {
+    return withComparator(
+      (left, right) => {
+        const leftValue = this.values.get(left);
+        const rightValue = this.values.get(right);
+        if (
+          (leftValue === undefined && !this.values.has(left)) ||
+          (rightValue === undefined && !this.values.has(right))
+        ) {
+          throw new Error('The C++ binary heap compared an unknown item index.');
+        }
+        return this.cmp(leftValue as T, rightValue as T);
+      },
+      run
+    );
   }
 }
 
 /**
- * @book Algorithms Ch2.2 – Top-K via Bounded Heap
- * @time O(n log k)
- * @space O(k)
- * استخراج أفضل k عناصر بكومة محدودة الحجم k مع إرجاعها مرتبة من الأفضل إلى الأقل.
+ * Returns the best k items, ordered from best to worst.
  */
 export function topK<T>(
   items: Iterable<T>,
@@ -158,29 +122,25 @@ export function topK<T>(
   counter?: OpCounter
 ): T[] {
   if (k <= 0) return [];
-
-  // نرتب الكومة بحيث يكون أسوأ عنصر بين أفضل k عند الجذر لاستبداله فور وجود عنصر أفضل
-  const worstFirstHeap = new BinaryHeap<T>((a, b) => cmp(b, a), counter);
-
-  for (const item of items) {
-    if (worstFirstHeap.size < k) {
-      worstFirstHeap.push(item);
-    } else {
-      const worstKept = worstFirstHeap.peek();
-      if (
-        worstKept !== undefined &&
-        countCompare(cmp, item, worstKept, counter) < 0
-      ) {
-        worstFirstHeap.pop();
-        worstFirstHeap.push(item);
-      }
-    }
+  const values = Array.from(items);
+  const module = getAlgorithmsWasm();
+  const input = allocateInt32(values.map((_, index) => index));
+  const output = allocateInt32(new Int32Array(values.length));
+  try {
+    const count = withComparator(
+      (left, right) => cmp(values[right] as T, values[left] as T),
+      () =>
+        withMetrics(counter, (metrics) =>
+          module._algo_top_k(input, values.length, k, output, metrics)
+        )
+    );
+    return readHeapIndices(output, count).map((index) => values[index] as T);
+  } finally {
+    freePointers(input, output);
   }
+}
 
-  const popped: T[] = [];
-  while (!worstFirstHeap.isEmpty()) {
-    const val = worstFirstHeap.pop();
-    if (val !== undefined) popped.push(val);
-  }
-  return popped.reverse();
+function readHeapIndices(pointer: number, length: number): number[] {
+  const module = getAlgorithmsWasm();
+  return Array.from(module.HEAP32.slice(pointer >> 2, (pointer >> 2) + length));
 }
