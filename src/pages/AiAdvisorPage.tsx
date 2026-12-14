@@ -85,7 +85,7 @@ export function AiAdvisorPage() {
             settings.threshold,
             lang
           );
-          engineLabel = 'Gemini 2.5 Flash LLM';
+          engineLabel = t.aiGeminiShort;
         } catch (err) {
           const fallback = answerQuestionLocally(
             question,
@@ -96,9 +96,9 @@ export function AiAdvisorPage() {
           const errMsg = err instanceof Error ? err.message : 'Connection error';
           answer =
             lang === 'en'
-              ? `⚠️ Gemini unreachable (${errMsg}). Switched to local NLP engine:\n\n${fallback}`
-              : `⚠️ تعذر الاتصال بـ Gemini (${errMsg})، تم التحويل تلقائيًا لمحرك التحليل المحلي:\n\n${fallback}`;
-      engineLabel = 'Offline rules and Arabic keyword lexicon (Fallback)';
+              ? `⚠️ Google assistant unavailable (${errMsg}). Switched to the local assistant:\n\n${fallback}`
+              : `⚠️ تعذر الاتصال بالمساعد عبر الإنترنت (${errMsg})، تم التحويل تلقائيًا إلى المساعد المحلي:\n\n${fallback}`;
+      engineLabel = t.aiLocalShort;
         }
       } else {
         answer = answerQuestionLocally(
@@ -107,7 +107,7 @@ export function AiAdvisorPage() {
           settings.threshold,
           lang
         );
-      engineLabel = 'Offline rules and Arabic keyword lexicon';
+      engineLabel = t.aiLocalShort;
       }
 
       setMessages((prev) => [
