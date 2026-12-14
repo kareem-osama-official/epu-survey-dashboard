@@ -19,3 +19,8 @@ uv run --python 3.12 --no-project python -m python_algorithms.demo
 | 9 | `dijkstra.py` | أقصر مسار بخوارزمية Dijkstra |
 
 `common.py` فيه عدّاد المقارنات والتبديلات والقياس الزمني، و`demo.py` يشغّل أمثلة على المجموعات التسع. هذه نسخة Python للمناقشة؛ واجهة الويب تستورد نسخة TypeScript من `src/algorithms`.
+
+## دليل الشرح
+
+- [دليل PDF: الكود الكامل وشرح كل سطر](../output/pdf/Python_Algorithms_Line_by_Line_AR.pdf)
+- [نسخة Markdown قابلة للبحث والنسخ](../docs/PYTHON_ALGORITHMS_LINE_BY_LINE_AR.md)
