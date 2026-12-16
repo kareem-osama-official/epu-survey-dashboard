@@ -1,183 +1,18 @@
-"""Explainable survey analysis based on the course's agent, logic, and search topics."""
+"""Explainable course analysis and local question answering."""
 
-from __future__ import annotations
-
-import heapq
-import itertools
 import math
-import re
-import unicodedata
 from difflib import SequenceMatcher
 from typing import Any
 
-
-SECTION_LABELS = {
-    "course": ("محتوى المقرر", "Course content"),
-    "book": ("الكتاب والمراجع", "Textbook and references"),
-    "teach": ("أداء المحاضر", "Instructor delivery"),
-    "lab": ("المعامل والتطبيق", "Labs and practice"),
-    "exam": ("الاختبارات والتقييم", "Exams and assessment"),
-}
-
-TOPICS = {
-    "teach": {
-        "label": ("أداء المحاضر والشرح", "Instructor delivery"),
-        "words": ("شرح", "الشرح", "دكتور", "المحاضر", "سؤال", "سرعة", "امثلة", "lecture", "instructor"),
-    },
-    "exam": {
-        "label": ("الامتحانات والتغذية الراجعة", "Exams and feedback"),
-        "words": ("امتحان", "اسئلة", "المنهج", "نتيجة", "تغذية", "واجبات", "exam", "feedback"),
-    },
-    "book": {
-        "label": ("الكتاب الدراسي والمراجع", "Textbook and references"),
-        "words": ("كتاب", "مراجع", "مذاكرة", "تحديث", "متاح", "textbook", "reference"),
-    },
-    "lab": {
-        "label": ("المعامل والتطبيق العملي", "Labs and practical work"),
-        "words": ("عملي", "معمل", "سكشن", "تطبيق", "اجهزة", "lab", "practical"),
-    },
-    "course": {
-        "label": ("محتوى المادة", "Course content"),
-        "words": ("محتوى", "المادة", "موضوعات", "نظري", "اهداف", "course content", "syllabus"),
-    },
-    "schedule": {
-        "label": ("الجدول والتنظيم", "Schedule and organization"),
-        "words": ("مواعيد", "تأجيل", "تنظيم", "محاضرات", "جدول", "schedule", "timetable"),
-    },
-}
-
-POSITIVE_WORDS = {
-    "ممتاز", "ممتازه", "واضح", "واضحه", "رائع", "مفيد", "مفيده", "منظم",
-    "كويس", "كويسه", "جيد", "جيده", "سهل", "سهله", "متعاون", "مناسب",
-    "excellent", "clear", "helpful", "great", "good", "organized",
-}
-NEGATIVE_WORDS = {
-    "قديم", "قديمه", "صعب", "صعبه", "متأجل", "بتتأجل", "بطيء", "ضعيف",
-    "ضعيفه", "سيئ", "سيئه", "معقد", "معقده", "خارج", "ناقص", "ناقصها",
-    "محتاج", "محتاجين", "متأخر", "bad", "poor", "hard", "unclear", "slow",
-}
-NEGATIONS = {"مش", "غير", "لا", "ما", "مفيش", "بدون", "ليس", "ليست", "عدم"}
-
-INTERVENTIONS = [
-    ("teach-workshop", "ورشة طرق التدريس التفاعلية للمحاضر", "Teaching-methods workshop", "teach", .35, 12),
-    ("teach-office-hours", "تخصيص ساعات مكتبية أسبوعية", "Weekly office hours", "teach", .15, 4),
-    ("teach-recordings", "نشر محاضرات مسجلة وأمثلة محلولة", "Publish recorded lectures and examples", "teach", .25, 8),
-    ("course-syllabus", "تحديث توصيف المقرر ومخرجات التعلم", "Update course outline and outcomes", "course", .30, 10),
-    ("course-cases", "إضافة حالات دراسية تطبيقية", "Add applied case studies", "course", .20, 6),
-    ("book-notes", "إعداد مذكرة معتمدة وإتاحتها إلكترونيًا", "Publish approved digital study notes", "book", .25, 6),
-    ("book-refs", "تحديث الكتاب وإضافة مراجع حديثة", "Update textbook and references", "book", .35, 9),
-    ("lab-sessions", "زيادة جلسات التطبيق العملي", "Add practical lab sessions", "lab", .40, 16),
-    ("lab-maintenance", "تجهيز وصيانة أجهزة المعامل", "Maintain lab equipment", "lab", .20, 8),
-    ("lab-ta-support", "زيادة دعم المعيدين في المعامل", "Increase lab teaching-assistant support", "lab", .25, 10),
-    ("exam-rubric", "نشر نموذج امتحان ومعايير تقييم واضحة", "Publish a model exam and clear rubric", "exam", .30, 5),
-    ("exam-feedback", "تقديم تغذية راجعة منظمة", "Provide structured assessment feedback", "exam", .25, 7),
-]
-
-QUALITY_RULES = [
-    ("R1", (("LowMean", "?course"), ("Declining", "?course")), ("HighRisk", "?course")),
-    ("R2", (("LowMean", "?course"), ("BelowPeers", "?course")), ("HighRisk", "?course")),
-    ("R3", (("LowMean", "?course"), ("Polarized", "?course")), ("HighRisk", "?course")),
-    ("R4", (("NearThreshold", "?course"), ("Declining", "?course")), ("Watch", "?course")),
-    ("R5", (("Polarized", "?course"), ("LowParticipation", "?course")), ("Unreliable", "?course")),
-    *[
-        (f"R{index}", (("HighRisk", "?course"), ("WeakSection", "?course", section)),
-         ("Recommend", "?course", section))
-        for index, section in enumerate(("teach", "lab", "exam", "book", "course"), 6)
-    ],
-    ("R11", (("Unreliable", "?course"),), ("Recommend", "?course", "increase_participation")),
-    ("R12", (("Watch", "?course"), ("NegativeTopic", "?course", "?topic")),
-     ("EscalateTopic", "?course", "?topic")),
-]
-
-
-def normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.lower())
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    text = text.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "ـ": ""}))
-    return re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE).strip()
-
-
-def classify_comment(text: str) -> dict[str, Any]:
-    normalized = normalize(text)
-    tokens = normalized.split()
-    score = 0
-    matched: list[str] = []
-    for index, token in enumerate(tokens):
-        negated = any(word in NEGATIONS for word in tokens[max(0, index - 2):index])
-        if token in POSITIVE_WORDS:
-            score += -1 if negated else 1
-            matched.append(token)
-        elif token in NEGATIVE_WORDS:
-            score += .5 if negated else -1
-            matched.append(token)
-    if "خارج المنهج" in normalized:
-        score -= 1
-    tone = "pos" if score >= 1 else "neg" if score <= -1 else "mid"
-    topics = [
-        topic_id for topic_id, definition in TOPICS.items()
-        if any(normalize(word) in normalized for word in definition["words"])
-    ]
-    return {
-        "tone": tone,
-        "topics": topics,
-        "score": score,
-        "matchedSignals": sorted(set(matched)),
-    }
-
-
-def classify_comments(comments: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {**comment, **classify_comment(str(comment.get("text", "")))}
-        for comment in comments
-    ]
-
-
-def _unify(pattern: tuple[str, ...], fact: tuple[str, ...], bindings: dict[str, str]) -> dict[str, str] | None:
-    if len(pattern) != len(fact) or pattern[0] != fact[0]:
-        return None
-    result = dict(bindings)
-    for expected, actual in zip(pattern[1:], fact[1:]):
-        if expected.startswith("?"):
-            if expected in result and result[expected] != actual:
-                return None
-            result[expected] = actual
-        elif expected != actual:
-            return None
-    return result
-
-
-def forward_chain(initial_facts: list[tuple[str, ...]]) -> tuple[list[tuple[str, ...]], list[dict[str, Any]]]:
-    """Apply definite clauses until a fixed point, retaining a human-readable proof trace."""
-    facts = list(dict.fromkeys(initial_facts))
-    known = set(facts)
-    trace: list[dict[str, Any]] = []
-    changed = True
-    while changed:
-        changed = False
-        for rule_id, premises, conclusion in QUALITY_RULES:
-            bindings: list[dict[str, str]] = [{}]
-            for premise in premises:
-                next_bindings = []
-                for binding in bindings:
-                    for fact in facts:
-                        matched = _unify(premise, fact, binding)
-                        if matched is not None:
-                            next_bindings.append(matched)
-                bindings = next_bindings
-                if not bindings:
-                    break
-            for binding in bindings:
-                derived = tuple(binding.get(token, token) if token.startswith("?") else token for token in conclusion)
-                if derived not in known:
-                    known.add(derived)
-                    facts.append(derived)
-                    trace.append({
-                        "ruleId": rule_id,
-                        "bindings": binding,
-                        "derived": {"predicate": derived[0], "args": list(derived[1:])},
-                    })
-                    changed = True
-    return facts, trace
+from .planning import _plan_a_star
+from .reasoning import forward_chain
+from .text_analysis import (
+    SECTION_LABELS,
+    _classify_topics,
+    classify_comment,
+    classify_comments,
+    normalize,
+)
 
 
 def _course_stddev(subject: dict[str, Any]) -> float:
@@ -191,120 +26,6 @@ def _course_stddev(subject: dict[str, Any]) -> float:
         return 0
     mean = sum(count * (5 - index) for index, count in enumerate(counts)) / total
     return math.sqrt(sum(count * ((5 - index) - mean) ** 2 for index, count in enumerate(counts)) / total)
-
-
-def _classify_topics(comments: list[dict[str, Any]], lang: str) -> list[dict[str, Any]]:
-    result: dict[str, dict[str, Any]] = {}
-    for comment in classify_comments(comments):
-        topic_ids = comment["topics"]
-        for topic_id in topic_ids:
-            entry = result.setdefault(topic_id, {
-                "id": topic_id,
-                "label": TOPICS[topic_id]["label"][lang == "en"],
-                "totalCount": 0,
-                "negativeCount": 0,
-                "positiveCount": 0,
-                "sampleComments": [],
-            })
-            entry["totalCount"] += 1
-            entry["negativeCount"] += int(comment["tone"] == "neg")
-            entry["positiveCount"] += int(comment["tone"] == "pos")
-            if len(entry["sampleComments"]) < 2:
-                entry["sampleComments"].append(comment["text"])
-    return sorted(result.values(), key=lambda item: (-item["negativeCount"], -item["totalCount"]))
-
-
-def _plan_a_star(subject: dict[str, Any], threshold: float, lang: str) -> dict[str, Any] | None:
-    sections = {section: float(subject.get("mean", 0)) for section in SECTION_LABELS}
-    for item in subject.get("sections", []):
-        if item.get("id") in sections:
-            sections[item["id"]] = float(item.get("mean", sections[item["id"]]))
-    if sum(sections.values()) / len(sections) >= threshold:
-        return None
-
-    def mean(state: tuple[float, ...]) -> float:
-        return sum(state) / len(state)
-
-    def heuristic(state: tuple[float, ...], used: int) -> float:
-        # Fractional-knapsack relaxation: admissible lower bound for remaining hours.
-        need = max(0, (threshold - mean(state)) * len(state))
-        gains = []
-        for index, action in enumerate(INTERVENTIONS):
-            if used & (1 << index):
-                continue
-            target_index = tuple(SECTION_LABELS).index(action[3])
-            gain = min(action[4], max(0, 5 - state[target_index]))
-            if gain > 0:
-                gains.append((action[5] / gain, gain, action[5]))
-        estimate = 0.0
-        for ratio, gain, cost in sorted(gains):
-            taken = min(need, gain)
-            estimate += taken * ratio
-            need -= taken
-            if need <= 1e-9:
-                return estimate
-        return float("inf") if need > 1e-9 else estimate
-
-    start = tuple(sections[section] for section in SECTION_LABELS)
-    queue: list[tuple[float, int, float, tuple[float, ...], int, tuple[int, ...]]] = []
-    counter = itertools.count()
-    heapq.heappush(queue, (heuristic(start, 0), next(counter), 0.0, start, 0, ()))
-    best_cost: dict[tuple[int, tuple[float, ...]], float] = {(0, start): 0.0}
-    expanded = 0
-    max_frontier = 1
-    solution: tuple[float, tuple[float, ...], tuple[int, ...]] | None = None
-
-    while queue:
-        _, _, cost, state, used, path = heapq.heappop(queue)
-        if cost != best_cost.get((used, state)):
-            continue
-        if mean(state) >= threshold:
-            solution = (cost, state, path)
-            break
-        expanded += 1
-        for index, action in enumerate(INTERVENTIONS):
-            bit = 1 << index
-            if used & bit:
-                continue
-            next_state = list(state)
-            target_index = tuple(SECTION_LABELS).index(action[3])
-            next_state[target_index] = min(5, next_state[target_index] + action[4])
-            next_state_tuple = tuple(next_state)
-            next_used = used | bit
-            next_cost = cost + action[5]
-            key = (next_used, next_state_tuple)
-            if next_cost >= best_cost.get(key, float("inf")):
-                continue
-            best_cost[key] = next_cost
-            estimate = heuristic(next_state_tuple, next_used)
-            if math.isfinite(estimate):
-                heapq.heappush(queue, (
-                    next_cost + estimate, next(counter), next_cost,
-                    next_state_tuple, next_used, path + (index,),
-                ))
-        max_frontier = max(max_frontier, len(queue))
-
-    if solution is None:
-        return {
-            "algorithm": "astar", "found": False, "plan": [], "totalCost": 0,
-            "finalMean": mean(start), "nodesExpanded": expanded,
-            "maxFrontier": max_frontier, "ms": 0,
-        }
-    cost, final_state, path = solution
-    plan = [{
-        "id": INTERVENTIONS[index][0],
-        "nameAr": INTERVENTIONS[index][1],
-        "nameEn": INTERVENTIONS[index][2],
-        "targetSection": INTERVENTIONS[index][3],
-        "effect": INTERVENTIONS[index][4],
-        "costHours": INTERVENTIONS[index][5],
-    } for index in path]
-    return {
-        "algorithm": "astar", "found": True, "plan": plan, "totalCost": cost,
-        "finalMean": mean(final_state), "nodesExpanded": expanded,
-        "maxFrontier": max_frontier, "ms": 0,
-    }
-
 
 def analyze_subject(payload: dict[str, Any]) -> dict[str, Any]:
     subject = payload["subject"]
@@ -469,7 +190,6 @@ def analyze_subject(payload: dict[str, Any]) -> dict[str, Any]:
             "note": "Intervention effects and hours are estimates, not measured outcomes.",
         },
     }
-
 
 def answer_question(payload: dict[str, Any]) -> dict[str, str]:
     question = str(payload.get("question", "")).strip()
