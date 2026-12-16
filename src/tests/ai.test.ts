@@ -40,4 +40,12 @@ describe('واجهة محرك الذكاء المحلي ببايثون', () => {
       askPythonAboutSurveys('ملخص', DEMO_SUBJECTS, 3.5, 'ar')
     ).rejects.toThrow('python -m ai_service.server');
   });
+
+  it('يعرض تعليمات تشغيل الخدمة عندما يعيد خادم التطوير ردًا فارغًا', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 500 })));
+
+    await expect(
+      askPythonAboutSurveys('ملخص', DEMO_SUBJECTS, 3.5, 'ar')
+    ).rejects.toThrow('محرك Python المحلي غير متاح');
+  });
 });

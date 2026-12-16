@@ -19,7 +19,19 @@ async function postJson<T>(path: string, payload: unknown): Promise<T> {
     );
   }
 
-  const result = (await response.json()) as T & { error?: string };
+  const body = await response.text();
+  let result: (T & { error?: string }) | undefined;
+  try {
+    result = body ? (JSON.parse(body) as T & { error?: string }) : undefined;
+  } catch {
+    result = undefined;
+  }
+
+  if (!result) {
+    throw new Error(
+      'محرك Python المحلي غير متاح أو أعاد ردًا غير صالح. شغّل python -m ai_service.server من مجلد المشروع، ثم أعد المحاولة.'
+    );
+  }
   if (!response.ok) {
     throw new Error(result.error || `Local Python AI error (${response.status}).`);
   }
