@@ -36,3 +36,7 @@
 - الكومة: `src/algorithms/heap.ts`
 - الرسوم البيانية وKruskal وDijkstra: `src/algorithms/graph.ts`
 - Union-Find: `src/algorithms/unionFind.ts`
+
+## وكيل التحليل المحلي
+
+تحليل المخاطر والاستدلال والتخطيط الخاص بالمساعد المحلي موجود في `ai_service/` ببايثون، وليس ضمن تنفيذ خوارزميات TypeScript أعلاه. يطبق `reasoning.py` قواعد الحقائق، ويطبق `planning.py` بحث A* للوصول إلى حد الجودة بساعات تقديرية. راجع [دليل الذكاء](AI.md) لشرح صلته بفصول PEAS والمنطق والبحث في الكتاب.

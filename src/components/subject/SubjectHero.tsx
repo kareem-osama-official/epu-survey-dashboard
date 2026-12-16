@@ -5,7 +5,8 @@ import { Icon } from '@/components/common/Icon';
 import { useSurvey } from '@/context/SurveyContext';
 import { tCourseName, tInstructorName } from '@/i18n/dataTranslations';
 import { LEVELS_BY_LANG } from '@/i18n/translations';
-import type { Subject, SubjectAiReport, SubjectPeerStats } from '@/types/survey';
+import type { Subject, SubjectPeerStats } from '@/types/survey';
+import { analyzeSubjectWithPython } from '@/ai/pythonAiClient';
 import { exportSubjectsToExcel } from '@/utils/exporters';
 import { exportSubjectToPdf } from '@/utils/pdfExporter';
 import {
@@ -18,10 +19,9 @@ import {
 interface SubjectHeroProps {
   subject: Subject;
   peerStats: SubjectPeerStats;
-  aiReport: SubjectAiReport;
 }
 
-export function SubjectHero({ subject, peerStats, aiReport }: SubjectHeroProps) {
+export function SubjectHero({ subject, peerStats }: SubjectHeroProps) {
   const {
     settings,
     lastSyncStamp,
@@ -74,7 +74,7 @@ export function SubjectHero({ subject, peerStats, aiReport }: SubjectHeroProps) 
       await exportSubjectToPdf(
         subject,
         peerStats,
-        aiReport,
+        await analyzeSubjectWithPython(subject, peerStats, settings.threshold, lang),
         actionPlans,
         settings.threshold,
         lang
@@ -83,6 +83,14 @@ export function SubjectHero({ subject, peerStats, aiReport }: SubjectHeroProps) 
         lang === 'en'
           ? `Downloaded PDF report for "${courseName}".`
           : `تم تحميل ملف PDF لتقرير «${courseName}» بنجاح.`
+      );
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : lang === 'en'
+            ? 'Could not generate the PDF report.'
+            : 'تعذر إنشاء تقرير PDF.'
       );
     } finally {
       setExportingPdf(false);

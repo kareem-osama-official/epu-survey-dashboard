@@ -1,6 +1,6 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { analyzeSubjectWithAi } from '@/ai/analyticsEngine';
+import { analyzeSubjectWithPython } from '@/ai/pythonAiClient';
 import { BdiNumber } from '@/components/common/BdiNumber';
 import { Icon } from '@/components/common/Icon';
 import { KpiCard } from '@/components/common/KpiCard';
@@ -34,6 +34,8 @@ import { NotFoundPage } from './NotFoundPage';
 export function SubjectDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const { allSubjects, getSubjectById, settings, lang, t } = useSurvey();
+  const [aiReport, setAiReport] = useState<Awaited<ReturnType<typeof analyzeSubjectWithPython>> | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -50,19 +52,41 @@ export function SubjectDetailsPage() {
       settings.threshold
     );
   }, [allSubjects, subject, settings.threshold]);
+  const peerStats = useMemo(
+    () => subject ? getSubjectPeerStats(allSubjects, subject) : null,
+    [allSubjects, subject]
+  );
+
+  useEffect(() => {
+    if (!subject || !peerStats) return;
+    let active = true;
+    setAiReport(null);
+    setAiError(null);
+    void analyzeSubjectWithPython(subject, peerStats, settings.threshold, lang)
+      .then((report) => {
+        if (active) setAiReport(report);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setAiError(error instanceof Error ? error.message : 'تعذر تحليل المقرر بمحرك Python المحلي.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [subject, peerStats, settings.threshold, lang]);
 
   if (!subject) {
     return <NotFoundPage />;
   }
 
-  const peerStats = getSubjectPeerStats(allSubjects, subject);
+  if (!peerStats) return <NotFoundPage />;
   const allQuestions = subject.sections.flatMap((section) => section.questions);
   const { best, worst } = getQuestionExtremes(allQuestions);
   const stdDev = calculateSubjectStdDev(subject);
   const polarization = calculatePolarizationIndex(stdDev);
   const reliability = getSampleReliability(subject.respondents, subject.enrolled, lang);
   const trendDelta = calculateTrendDelta(subject.termHistory);
-  const aiReport = analyzeSubjectWithAi(subject, peerStats, settings.threshold, lang);
   const backArrow = lang === 'ar' ? '→' : '←';
 
   return (
@@ -71,7 +95,7 @@ export function SubjectDetailsPage() {
         {backArrow} {t.backToCourses}
       </Link>
 
-      <SubjectHero subject={subject} peerStats={peerStats} aiReport={aiReport} />
+      <SubjectHero subject={subject} peerStats={peerStats} />
 
       {isBelowThreshold(subject.mean, settings.threshold) ? (
         <div className="ud-alert">
@@ -185,7 +209,14 @@ export function SubjectDetailsPage() {
         </section>
       ) : null}
 
-      <SubjectAiPanel subjectId={subject.id} report={aiReport} />
+      {aiReport ? (
+        <SubjectAiPanel subjectId={subject.id} report={aiReport} />
+      ) : (
+        <section className="ud-panel" role={aiError ? 'alert' : 'status'}>
+          <h2 className="ud-h">{t.aiPanelTitle}</h2>
+          <p className="ud-p">{aiError ?? t.aiThinking}</p>
+        </section>
+      )}
 
       {referenceMatch ? (
         <section className="ud-panel ud-ref-panel">

@@ -1,4 +1,3 @@
-import { factKey, QUALITY_RULES } from '@/ai/knowledgeBase';
 import { BdiNumber } from '@/components/common/BdiNumber';
 import { Icon } from '@/components/common/Icon';
 import { useSurvey } from '@/context/SurveyContext';
@@ -108,33 +107,7 @@ export function SubjectAiPanel({ subjectId, report }: SubjectAiPanelProps) {
         </div>
       </div>
 
-      <div className="ud-ai-cols ud-ai-cols-two">
-        <div className="ud-ai-box is-root">
-          <h3>{t.aiRiskReasoningTitle}</h3>
-          {report.reasoning.length > 0 ? (
-            <ol className="ud-ai-ol">
-              {report.reasoning.map((step, idx) => {
-                const rule = QUALITY_RULES.find((r) => r.id === step.ruleId);
-                return (
-                  <li key={`${step.ruleId}-${idx}`}>
-                    <span className="ud-rule-tag">{step.ruleId}</span>{' '}
-                    <span>
-                      {rule
-                        ? lang === 'en'
-                          ? rule.descriptionEn
-                          : rule.descriptionAr
-                        : ''}
-                    </span>{' '}
-                    <code className="ud-fact-code">{factKey(step.derived)}</code>
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <p className="ud-p">{t.aiNoRiskRules}</p>
-          )}
-        </div>
-
+      <div className="ud-ai-cols">
         <div className="ud-ai-box is-good">
           <h3>{t.aiAStarPlanTitle}</h3>
           {report.plan ? (
@@ -147,9 +120,6 @@ export function SubjectAiPanel({ subjectId, report }: SubjectAiPanelProps) {
                   {t.aiAStarProjectedMeanLabel}:{' '}
                   <BdiNumber value={formatScore(report.plan.finalMean)} />
                 </span>
-                <span className="ud-pill">
-                  {t.aiAStarNodesLabel}: <BdiNumber value={report.plan.nodesExpanded} />
-                </span>
               </div>
               {report.plan.plan.length > 0 ? (
                 <ol className="ud-ai-ol">
@@ -157,8 +127,8 @@ export function SubjectAiPanel({ subjectId, report }: SubjectAiPanelProps) {
                     <li key={item.id}>
                       <strong>{lang === 'en' ? item.nameEn : item.nameAr}</strong>{' '}
                       <small className="ud-mut-inline">
-                        ({tSectionShortName(item.targetSection, item.targetSection, lang)} · +
-                        {item.effect.toFixed(2)} · <BdiNumber value={item.costHours} />h)
+                        ({tSectionShortName(item.targetSection, item.targetSection, lang)} ·{' '}
+                        {t.aiAStarHoursLabel}: <BdiNumber value={item.costHours} />h)
                       </small>
                     </li>
                   ))}
@@ -171,39 +141,6 @@ export function SubjectAiPanel({ subjectId, report }: SubjectAiPanelProps) {
           )}
 
         </div>
-      </div>
-
-      <div className="ud-ai-box ud-learning-box">
-        <div className="ud-knapsack-head">
-          <div>
-            <h3>{t.aiLearningTitle}</h3>
-            <p className="ud-astar-note">{t.aiLearningSub}</p>
-          </div>
-          <div className="ud-astar-meta">
-            <span className="ud-pill">
-              {t.aiLearningTransitionsLabel}:{' '}
-              <BdiNumber value={report.learning.observedTransitions} />
-            </span>
-            <span className="ud-pill is-pos">
-              {t.aiLearningTopLeverageLabel}:{' '}
-              {tSectionShortName(
-                report.learning.topLearnedSection,
-                report.learning.topLearnedSection,
-                lang
-              )}{' '}
-              (×<BdiNumber value={report.learning.learnedMultiplier.toFixed(2)} />)
-            </span>
-          </div>
-        </div>
-        <ul>
-          <li>{lang === 'en' ? report.learning.criticNoteEn : report.learning.criticNoteAr}</li>
-          <li>{lang === 'en' ? report.learning.learningNoteEn : report.learning.learningNoteAr}</li>
-          <li>
-            {lang === 'en'
-              ? report.learning.exploratoryActionEn
-              : report.learning.exploratoryActionAr}
-          </li>
-        </ul>
       </div>
 
       <div className="ud-ai-actions-bar no-print">

@@ -1,11 +1,41 @@
-import { countCompare, type OpCounter } from './complexity';
+import {
+  allocateInt32,
+  freePointers,
+  getAlgorithmsWasm,
+  withComparator,
+  withMetrics,
+} from './wasmRuntime';
+import type { OpCounter } from './complexity';
 import type { Comparator } from './sorting';
 
+function bound<T>(
+  sorted: readonly T[],
+  target: T,
+  cmp: Comparator<T>,
+  upper: boolean,
+  counter?: OpCounter
+): number {
+  const module = getAlgorithmsWasm();
+  const values = allocateInt32(sorted.map((_, index) => index));
+  try {
+    return withComparator(
+      (left, right) =>
+        cmp(
+          sorted[left] as T,
+          right === sorted.length ? target : (sorted[right] as T)
+        ),
+      () =>
+        withMetrics(counter, (metrics) =>
+          module._algo_bound(values, sorted.length, sorted.length, Number(upper), metrics)
+        )
+    );
+  } finally {
+    freePointers(values);
+  }
+}
+
 /**
- * @book Algorithms Ch3.3 – Binary Search
- * @time O(log n)
- * @space O(1)
- * البحث الثنائي في مصفوفة مرتبة لإرجاع فهرس العنصر المطلوب أو -1 عند عدم وجوده.
+ * Binary search over a sorted array, implemented in C++.
  */
 export function binarySearch<T>(
   sorted: readonly T[],
@@ -13,28 +43,27 @@ export function binarySearch<T>(
   cmp: Comparator<T>,
   counter?: OpCounter
 ): number {
-  let lo = 0;
-  let hi = sorted.length - 1;
-
-  while (lo <= hi) {
-    const mid = lo + Math.floor((hi - lo) / 2);
-    const diff = countCompare(cmp, sorted[mid] as T, target, counter);
-    if (diff === 0) return mid;
-    if (diff < 0) {
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
+  const module = getAlgorithmsWasm();
+  const values = allocateInt32(sorted.map((_, index) => index));
+  try {
+    return withComparator(
+      (left, right) =>
+        cmp(
+          sorted[left] as T,
+          right === sorted.length ? target : (sorted[right] as T)
+        ),
+      () =>
+        withMetrics(counter, (metrics) =>
+          module._algo_binary_search(values, sorted.length, sorted.length, metrics)
+        )
+    );
+  } finally {
+    freePointers(values);
   }
-
-  return -1;
 }
 
 /**
- * @book Algorithms Ch3.3 – Lower Bound
- * @time O(log n)
- * @space O(1)
- * إيجاد أول فهرس في مصفوفة مرتبة يحقق cmp(el, target) >= 0.
+ * First position whose element compares greater than or equal to the target.
  */
 export function lowerBound<T>(
   sorted: readonly T[],
@@ -42,26 +71,11 @@ export function lowerBound<T>(
   cmp: Comparator<T>,
   counter?: OpCounter
 ): number {
-  let lo = 0;
-  let hi = sorted.length;
-
-  while (lo < hi) {
-    const mid = lo + Math.floor((hi - lo) / 2);
-    if (countCompare(cmp, sorted[mid] as T, target, counter) < 0) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-
-  return lo;
+  return bound(sorted, target, cmp, false, counter);
 }
 
 /**
- * @book Algorithms Ch3.3 – Upper Bound
- * @time O(log n)
- * @space O(1)
- * إيجاد أول فهرس في مصفوفة مرتبة يحقق cmp(el, target) > 0.
+ * First position whose element compares greater than the target.
  */
 export function upperBound<T>(
   sorted: readonly T[],
@@ -69,17 +83,5 @@ export function upperBound<T>(
   cmp: Comparator<T>,
   counter?: OpCounter
 ): number {
-  let lo = 0;
-  let hi = sorted.length;
-
-  while (lo < hi) {
-    const mid = lo + Math.floor((hi - lo) / 2);
-    if (countCompare(cmp, sorted[mid] as T, target, counter) <= 0) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-
-  return lo;
+  return bound(sorted, target, cmp, true, counter);
 }

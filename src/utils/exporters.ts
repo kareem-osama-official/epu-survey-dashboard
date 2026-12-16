@@ -1,5 +1,5 @@
 import type ExcelJS from 'exceljs';
-import { analyzeCommentsTopics } from '@/ai/arabicNlp';
+import { analyzeCommentsTopics } from '@/ai/commentAnalytics';
 import {
   tCommentText,
   tCourseName,

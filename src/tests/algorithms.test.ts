@@ -100,6 +100,12 @@ describe('Phase 1 — خوارزميات الترتيب والتعقيد (Sortin
     const inserted = insertionSort(items, byKey);
     expect(inserted.map((x) => x.seq)).toEqual([1, 4, 3, 0, 2, 5]);
   });
+
+  it('تحافظ مقارنة C++ على إشارة المقارنات الكسرية في المصفوفات الكائنية', () => {
+    const items = [{ score: 2 }, { score: 1 }, { score: 3 }];
+    const result = mergeSort(items, (a, b) => (a.score - b.score) / 10);
+    expect(result.map((item) => item.score)).toEqual([1, 2, 3]);
+  });
 });
 
 describe('Phase 1 — البحث الثنائي والاختيار السريع والكومة (Search, Selection, Heap)', () => {
@@ -229,6 +235,9 @@ describe('Phase 1 — حقيبة 0/1 ومسافة التحرير (Knapsack & Edi
     expect(gRes.totalValue).toBe(30);
     expect(dpRes.totalValue).toBe(40);
     expect(btRes.totalValue).toBe(40);
+    expect(gRes.chosen.map((item) => item.id)).toEqual(['a']);
+    expect(dpRes.chosen.map((item) => item.id)).toEqual(['b', 'c']);
+    expect(btRes.chosen.map((item) => item.id)).toEqual(['b', 'c']);
     expect(dpRes.table).toHaveLength(4);
 
     const rng = makeRng(2026);
@@ -255,6 +264,7 @@ describe('Phase 1 — حقيبة 0/1 ومسافة التحرير (Knapsack & Edi
     expect(levenshtein('', 'abc')).toBe(3);
     expect(levenshtein('نظم', '')).toBe(3);
     expect(levenshtein('قواعد البيانات', 'قواعد بيانات')).toBe(2);
+    expect(levenshtein('😀', '😃')).toBe(1);
 
     const table = levenshteinTable('kitten', 'sitting');
     expect(table.length).toBe(7);
