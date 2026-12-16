@@ -1,9 +1,7 @@
 import { Fragment, useEffect, useState, type FormEvent } from 'react';
-import {
-  answerQuestionLocally,
-  generateUniversityExecutiveInsights,
-} from '@/ai/analyticsEngine';
+import { generateUniversityExecutiveInsights } from '@/ai/analyticsEngine';
 import { askGeminiAboutSurveys } from '@/ai/geminiClient';
+import { askPythonAboutSurveys } from '@/ai/pythonAiClient';
 import { BdiNumber } from '@/components/common/BdiNumber';
 import { Icon } from '@/components/common/Icon';
 import { useSurvey } from '@/context/SurveyContext';
@@ -87,7 +85,7 @@ export function AiAdvisorPage() {
           );
           engineLabel = t.aiGeminiShort;
         } catch (err) {
-          const fallback = answerQuestionLocally(
+          const fallback = await askPythonAboutSurveys(
             question,
             accessibleSubjects,
             settings.threshold,
@@ -98,16 +96,16 @@ export function AiAdvisorPage() {
             lang === 'en'
               ? `⚠️ Google assistant unavailable (${errMsg}). Switched to the local assistant:\n\n${fallback}`
               : `⚠️ تعذر الاتصال بالمساعد عبر الإنترنت (${errMsg})، تم التحويل تلقائيًا إلى المساعد المحلي:\n\n${fallback}`;
-      engineLabel = t.aiLocalShort;
+          engineLabel = t.aiLocalShort;
         }
       } else {
-        answer = answerQuestionLocally(
+        answer = await askPythonAboutSurveys(
           question,
           accessibleSubjects,
           settings.threshold,
           lang
         );
-      engineLabel = t.aiLocalShort;
+        engineLabel = t.aiLocalShort;
       }
 
       setMessages((prev) => [
@@ -117,6 +115,20 @@ export function AiAdvisorPage() {
           sender: 'assistant',
           text: answer,
           engineLabel,
+          timestamp: formatCurrentTime(),
+        },
+      ]);
+    } catch (err) {
+      const errorText = err instanceof Error ? err.message : 'Local AI request failed.';
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          sender: 'assistant',
+          text: lang === 'en'
+            ? `⚠️ Local Python assistant unavailable: ${errorText}`
+            : `⚠️ تعذر تشغيل المساعد المحلي ببايثون: ${errorText}`,
+          engineLabel: t.aiLocalShort,
           timestamp: formatCurrentTime(),
         },
       ]);

@@ -60,7 +60,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
       const fallbackInstructor =
         lang === 'en' ? 'Faculty Member' : 'هيئة التدريس';
 
-      const result = parseSurveyWorkbook(buffer, {
+      const result = await parseSurveyWorkbook(buffer, {
         college,
         level: clampedLevel,
         subjectName:

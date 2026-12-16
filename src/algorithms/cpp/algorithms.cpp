@@ -1,269 +1,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <limits>
-#include <queue>
-#include <emscripten.h>
 #include <numeric>
+#include <queue>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
-EM_JS(int, compare_items, (int left, int right), {
-  return Module.__compareItems(left, right) | 0;
-});
-
 namespace {
-
-void compare_count(int* metrics) {
-  if (metrics) ++metrics[0];
-}
-
-void swap_count(int* metrics) {
-  if (metrics) ++metrics[1];
-}
-
-int compare(int left, int right, int* metrics) {
-  compare_count(metrics);
-  return compare_items(left, right);
-}
-
-void swap_values(int* values, int left, int right, int* metrics) {
-  if (left == right) return;
-  std::swap(values[left], values[right]);
-  swap_count(metrics);
-}
-
-void insertion_range(int* values, int low, int high, int* metrics) {
-  for (int i = low + 1; i <= high; ++i) {
-    const int key = values[i];
-    int j = i - 1;
-    while (j >= low && compare(values[j], key, metrics) > 0) {
-      values[j + 1] = values[j];
-      swap_count(metrics);
-      --j;
-    }
-    values[j + 1] = key;
-  }
-}
-
-void merge_ranges(int* values, int* auxiliary, int low, int middle, int high,
-                  int* metrics) {
-  for (int i = low; i <= high; ++i) auxiliary[i] = values[i];
-  int left = low;
-  int right = middle + 1;
-  for (int out = low; out <= high; ++out) {
-    if (left > middle) {
-      values[out] = auxiliary[right++];
-    } else if (right > high) {
-      values[out] = auxiliary[left++];
-    } else if (compare(auxiliary[left], auxiliary[right], metrics) <= 0) {
-      values[out] = auxiliary[left++];
-    } else {
-      values[out] = auxiliary[right++];
-      swap_count(metrics);
-    }
-  }
-}
-
-void merge_sort_range(int* values, int* auxiliary, int low, int high,
-                      int* metrics) {
-  if (low >= high) return;
-  const int middle = low + (high - low) / 2;
-  merge_sort_range(values, auxiliary, low, middle, metrics);
-  merge_sort_range(values, auxiliary, middle + 1, high, metrics);
-  merge_ranges(values, auxiliary, low, middle, high, metrics);
-}
-
-int hoare_partition(int* values, int low, int high, int* metrics) {
-  const int pivot = values[low + std::rand() % (high - low + 1)];
-  int left = low - 1;
-  int right = high + 1;
-  while (true) {
-    do {
-      ++left;
-    } while (compare(values[left], pivot, metrics) < 0);
-    do {
-      --right;
-    } while (compare(values[right], pivot, metrics) > 0);
-    if (left >= right) return right;
-    swap_values(values, left, right, metrics);
-  }
-}
-
-void quick_sort_range(int* values, int low, int high, int* metrics) {
-  constexpr int insertion_cutoff = 10;
-  if (high <= low) return;
-  if (high - low + 1 <= insertion_cutoff) {
-    insertion_range(values, low, high, metrics);
-    return;
-  }
-  const int split = hoare_partition(values, low, high, metrics);
-  quick_sort_range(values, low, split, metrics);
-  quick_sort_range(values, split + 1, high, metrics);
-}
-
-int quick_select_range(int* values, int low, int high, int k, int* metrics) {
-  while (low <= high) {
-    if (low == high) return values[low];
-    const int pivot = values[low + std::rand() % (high - low + 1)];
-    int less = low;
-    int current = low;
-    int greater = high;
-    while (current <= greater) {
-      const int order = compare(values[current], pivot, metrics);
-      if (order < 0) {
-        swap_values(values, less++, current++, metrics);
-      } else if (order > 0) {
-        swap_values(values, current, greater--, metrics);
-      } else {
-        ++current;
-      }
-    }
-    if (k < less) {
-      high = less - 1;
-    } else if (k > greater) {
-      low = greater + 1;
-    } else {
-      return values[k];
-    }
-  }
-  return -1;
-}
-
-struct Heap {
-  std::vector<int> values;
-};
-
-void heap_sift_up(Heap* heap, int index, int* metrics) {
-  while (index > 0) {
-    const int parent = (index - 1) / 2;
-    if (compare(heap->values[index], heap->values[parent], metrics) >= 0) break;
-    std::swap(heap->values[index], heap->values[parent]);
-    swap_count(metrics);
-    index = parent;
-  }
-}
-
-void heap_sift_down(Heap* heap, int index, int* metrics) {
-  const int size = static_cast<int>(heap->values.size());
-  while (true) {
-    const int left = index * 2 + 1;
-    const int right = left + 1;
-    int best = index;
-    if (left < size &&
-        compare(heap->values[left], heap->values[best], metrics) < 0) {
-      best = left;
-    }
-    if (right < size &&
-        compare(heap->values[right], heap->values[best], metrics) < 0) {
-      best = right;
-    }
-    if (best == index) return;
-    std::swap(heap->values[index], heap->values[best]);
-    swap_count(metrics);
-    index = best;
-  }
-}
-
-class DisjointSet {
- public:
-  explicit DisjointSet(int size)
-      : parent_(std::max(0, size)), rank_(std::max(0, size), 0),
-        components_(std::max(0, size)) {
-    std::iota(parent_.begin(), parent_.end(), 0);
-  }
-
-  int find(int value) {
-    int root = value;
-    while (parent_[root] != root) root = parent_[root];
-    while (value != root) {
-      const int next = parent_[value];
-      parent_[value] = root;
-      value = next;
-    }
-    return root;
-  }
-
-  bool unite(int left, int right) {
-    int a = find(left);
-    int b = find(right);
-    if (a == b) return false;
-    if (rank_[a] < rank_[b]) {
-      parent_[a] = b;
-    } else if (rank_[a] > rank_[b]) {
-      parent_[b] = a;
-    } else {
-      parent_[b] = a;
-      ++rank_[a];
-    }
-    --components_;
-    return true;
-  }
-
-  int count() const { return components_; }
-
- private:
-  std::vector<int> parent_;
-  std::vector<int> rank_;
-  int components_;
-};
-
-struct Edge {
-  int from;
-  int to;
-  double weight;
-  int index;
-};
-
-std::vector<Edge> read_edges(const double* edges, int count) {
-  std::vector<Edge> result;
-  result.reserve(std::max(0, count));
-  for (int i = 0; i < count; ++i) {
-    const double* edge = edges + i * 3;
-    result.push_back({static_cast<int>(edge[0]), static_cast<int>(edge[1]),
-                      edge[2], i});
-  }
-  return result;
-}
-
-std::vector<Edge> sorted_valid_edges(int size, const double* edges, int count,
-                                     int* metrics) {
-  const auto input = read_edges(edges, count);
-  std::vector<Edge> result;
-  result.reserve(input.size());
-  for (const Edge& edge : input) {
-    if (edge.from >= 0 && edge.to >= 0 && edge.from < size && edge.to < size) {
-      result.push_back(edge);
-    }
-  }
-  std::vector<Edge> auxiliary(result.size());
-  for (std::size_t width = 1; width < result.size(); width *= 2) {
-    for (std::size_t low = 0; low < result.size(); low += width * 2) {
-      const std::size_t middle = std::min(low + width, result.size());
-      const std::size_t high = std::min(low + width * 2, result.size());
-      std::size_t left = low;
-      std::size_t right = middle;
-      for (std::size_t out = low; out < high; ++out) {
-        if (left == middle) {
-          auxiliary[out] = result[right++];
-        } else if (right == high) {
-          auxiliary[out] = result[left++];
-        } else {
-          compare_count(metrics);
-          auxiliary[out] = result[left].weight <= result[right].weight
-                               ? result[left++]
-                               : result[right++];
-        }
-      }
-    }
-    result.swap(auxiliary);
-  }
-  return result;
-}
-
+void compare_count(int* metrics) { if (metrics) ++metrics[0]; }
 double item_ratio(int index, const double* weights, const double* values) {
   if (weights[index] <= 0) return values[index] > 0 ? INFINITY : 0;
   return values[index] / weights[index];
@@ -296,11 +43,6 @@ void stable_sort_by_ratio(std::vector<int>& indices, const double* weights,
     indices.swap(auxiliary);
   }
 }
-
-struct DistanceEntry {
-  int node;
-  double distance;
-};
 
 struct PlannerAction {
   int target;
@@ -527,359 +269,51 @@ PlannerResult run_planner(int algorithm, const double* initial_means,
   return {false, std::move(best), expanded, max_frontier};
 }
 
-void distance_heap_push(std::vector<DistanceEntry>& heap, DistanceEntry entry) {
-  heap.push_back(entry);
-  std::size_t index = heap.size() - 1;
-  while (index > 0) {
-    const std::size_t parent = (index - 1) / 2;
-    if (heap[parent].distance <= heap[index].distance) break;
-    std::swap(heap[parent], heap[index]);
-    index = parent;
+void knapsack_dfs(int index, int size, int capacity, const double* weights,
+                  const double* values, const std::vector<int>& order,
+                  double current_weight, double current_value,
+                  std::vector<int>& current, std::vector<int>& best,
+                  double& best_weight, double& best_value,
+                  std::uint32_t& visited) {
+  ++visited;
+  if (current_weight > capacity) return;
+  if (current_value > best_value) {
+    best_value = current_value;
+    best_weight = current_weight;
+    best = current;
   }
-}
-
-DistanceEntry distance_heap_pop(std::vector<DistanceEntry>& heap) {
-  const DistanceEntry result = heap.front();
-  heap.front() = heap.back();
-  heap.pop_back();
-  std::size_t index = 0;
-  while (index < heap.size()) {
-    const std::size_t left = index * 2 + 1;
-    const std::size_t right = left + 1;
-    std::size_t best = index;
-    if (left < heap.size() &&
-        heap[left].distance < heap[best].distance) {
-      best = left;
+  if (index >= size) return;
+  double bound = current_value;
+  double total_weight = current_weight;
+  for (int j = index; j < size; ++j) {
+    const int item = order[j];
+    if (weights[item] < 0) continue;
+    if (total_weight + weights[item] <= capacity) {
+      total_weight += weights[item];
+      bound += values[item];
+    } else {
+      const double available = capacity - total_weight;
+      if (weights[item] > 0) {
+        bound += (values[item] / weights[item]) * available;
+      }
+      break;
     }
-    if (right < heap.size() &&
-        heap[right].distance < heap[best].distance) {
-      best = right;
-    }
-    if (best == index) break;
-    std::swap(heap[index], heap[best]);
-    index = best;
   }
-  return result;
-}
-
-void add_undirected(std::vector<std::vector<std::pair<int, double>>>& adjacency,
-                    const Edge& edge) {
-  adjacency[edge.from].push_back({edge.to, edge.weight});
-  if (edge.from != edge.to) {
-    adjacency[edge.to].push_back({edge.from, edge.weight});
+  if (bound <= best_value) return;
+  const int item = order[index];
+  if (weights[item] >= 0 && current_weight + weights[item] <= capacity) {
+    current.push_back(item);
+    knapsack_dfs(index + 1, size, capacity, weights, values, order,
+                 current_weight + weights[item], current_value + values[item],
+                 current, best, best_weight, best_value, visited);
+    current.pop_back();
   }
+  knapsack_dfs(index + 1, size, capacity, weights, values, order, current_weight,
+               current_value, current, best, best_weight, best_value, visited);
 }
-
-}  // namespace
+}
 
 extern "C" {
-
-int algo_insertion_sort(int* values, int size, int* metrics) {
-  if (size > 1) insertion_range(values, 0, size - 1, metrics);
-  return size;
-}
-
-int algo_merge_sort(int* values, int size, int* metrics) {
-  if (size <= 1) return size;
-  int* auxiliary = static_cast<int*>(std::malloc(sizeof(int) * size));
-  if (!auxiliary) return -1;
-  merge_sort_range(values, auxiliary, 0, size - 1, metrics);
-  std::free(auxiliary);
-  return size;
-}
-
-int algo_quick_sort(int* values, int size, int* metrics) {
-  if (size > 1) quick_sort_range(values, 0, size - 1, metrics);
-  return size;
-}
-
-int algo_binary_search(const int* values, int size, int target, int* metrics) {
-  int low = 0;
-  int high = size - 1;
-  while (low <= high) {
-    const int middle = low + (high - low) / 2;
-    const int order = compare(values[middle], target, metrics);
-    if (order == 0) return middle;
-    if (order < 0) {
-      low = middle + 1;
-    } else {
-      high = middle - 1;
-    }
-  }
-  return -1;
-}
-
-int algo_bound(const int* values, int size, int target, int upper,
-               int* metrics) {
-  int low = 0;
-  int high = size;
-  while (low < high) {
-    const int middle = low + (high - low) / 2;
-    const int order = compare(values[middle], target, metrics);
-    if (upper ? order <= 0 : order < 0) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-  return low;
-}
-
-int algo_quick_select(int* values, int size, int k, int* metrics) {
-  if (size <= 0 || k < 0 || k >= size) return -1;
-  return quick_select_range(values, 0, size - 1, k, metrics);
-}
-
-void* algo_heap_create() { return new Heap(); }
-
-int algo_heap_push(void* handle, int value, int* metrics) {
-  if (!handle) return -1;
-  auto* heap = static_cast<Heap*>(handle);
-  heap->values.push_back(value);
-  heap_sift_up(heap, static_cast<int>(heap->values.size()) - 1, metrics);
-  return static_cast<int>(heap->values.size());
-}
-
-int algo_heap_pop(void* handle, int* metrics) {
-  if (!handle) return -1;
-  auto* heap = static_cast<Heap*>(handle);
-  if (heap->values.empty()) return -1;
-  const int top = heap->values.front();
-  if (heap->values.size() == 1) {
-    heap->values.pop_back();
-    return top;
-  }
-  heap->values.front() = heap->values.back();
-  heap->values.pop_back();
-  heap_sift_down(heap, 0, metrics);
-  return top;
-}
-
-int algo_heap_peek(void* handle) {
-  if (!handle) return -1;
-  const auto* heap = static_cast<Heap*>(handle);
-  return heap->values.empty() ? -1 : heap->values.front();
-}
-
-int algo_heap_size(void* handle) {
-  if (!handle) return 0;
-  return static_cast<int>(static_cast<Heap*>(handle)->values.size());
-}
-
-int algo_heap_get(void* handle, int index) {
-  if (!handle) return -1;
-  const auto* heap = static_cast<Heap*>(handle);
-  if (index < 0 || index >= static_cast<int>(heap->values.size())) return -1;
-  return heap->values[index];
-}
-
-void algo_heap_destroy(void* handle) { delete static_cast<Heap*>(handle); }
-
-int algo_top_k(const int* values, int size, int k, int* output, int* metrics) {
-  if (k <= 0 || size <= 0) return 0;
-  const int limit = std::min(size, k);
-  Heap heap;
-  heap.values.reserve(limit);
-  for (int i = 0; i < size; ++i) {
-    if (static_cast<int>(heap.values.size()) < limit) {
-      heap.values.push_back(values[i]);
-      heap_sift_up(&heap, static_cast<int>(heap.values.size()) - 1, metrics);
-    } else if (compare(heap.values.front(), values[i], metrics) < 0) {
-      heap.values.front() = values[i];
-      heap_sift_down(&heap, 0, metrics);
-    }
-  }
-  int count = 0;
-  while (!heap.values.empty()) {
-    output[count++] = heap.values.front();
-    if (heap.values.size() == 1) {
-      heap.values.pop_back();
-    } else {
-      heap.values.front() = heap.values.back();
-      heap.values.pop_back();
-      heap_sift_down(&heap, 0, metrics);
-    }
-  }
-  std::reverse(output, output + count);
-  return count;
-}
-
-void* algo_uf_create(int size) { return new DisjointSet(size); }
-
-int algo_uf_find(void* handle, int value) {
-  if (!handle) return -1;
-  return static_cast<DisjointSet*>(handle)->find(value);
-}
-
-int algo_uf_union(void* handle, int left, int right) {
-  if (!handle) return 0;
-  return static_cast<DisjointSet*>(handle)->unite(left, right) ? 1 : 0;
-}
-
-int algo_uf_connected(void* handle, int left, int right) {
-  if (!handle) return 0;
-  auto* set = static_cast<DisjointSet*>(handle);
-  return set->find(left) == set->find(right) ? 1 : 0;
-}
-
-int algo_uf_count(void* handle) {
-  if (!handle) return 0;
-  return static_cast<DisjointSet*>(handle)->count();
-}
-
-void algo_uf_destroy(void* handle) { delete static_cast<DisjointSet*>(handle); }
-
-int algo_kruskal(int size, const double* edge_data, int edge_count,
-                 int* output, int* metrics) {
-  if (size <= 1) return 0;
-  const auto edges = sorted_valid_edges(size, edge_data, edge_count, metrics);
-  DisjointSet set(size);
-  int count = 0;
-  for (const Edge& edge : edges) {
-    if (set.unite(edge.from, edge.to)) {
-      output[count++] = edge.index;
-      if (count == size - 1) break;
-    }
-  }
-  return count;
-}
-
-int algo_bfs(int size, const double* edge_data, int edge_count, int start,
-             int* output) {
-  if (start < 0 || start >= size) return 0;
-  const auto edges = read_edges(edge_data, edge_count);
-  std::vector<std::vector<std::pair<int, double>>> adjacency(size);
-  for (const Edge& edge : edges) {
-    if (edge.from >= 0 && edge.to >= 0 && edge.from < size && edge.to < size) {
-      add_undirected(adjacency, edge);
-    }
-  }
-  std::vector<unsigned char> visited(size, 0);
-  std::vector<int> queue;
-  queue.reserve(size);
-  queue.push_back(start);
-  visited[start] = 1;
-  int count = 0;
-  for (std::size_t head = 0; head < queue.size(); ++head) {
-    const int node = queue[head];
-    output[count++] = node;
-    for (const auto& neighbor : adjacency[node]) {
-      if (!visited[neighbor.first]) {
-        visited[neighbor.first] = 1;
-        queue.push_back(neighbor.first);
-      }
-    }
-  }
-  return count;
-}
-
-int algo_dfs_components(int size, const double* edge_data, int edge_count,
-                        int* flattened, int* offsets) {
-  const auto edges = read_edges(edge_data, edge_count);
-  std::vector<std::vector<std::pair<int, double>>> adjacency(size);
-  for (const Edge& edge : edges) {
-    if (edge.from >= 0 && edge.to >= 0 && edge.from < size && edge.to < size) {
-      add_undirected(adjacency, edge);
-    }
-  }
-  std::vector<unsigned char> visited(size, 0);
-  int count = 0;
-  int components = 0;
-  offsets[0] = 0;
-  for (int start = 0; start < size; ++start) {
-    if (visited[start]) continue;
-    std::vector<int> stack{start};
-    visited[start] = 1;
-    while (!stack.empty()) {
-      const int node = stack.back();
-      stack.pop_back();
-      flattened[count++] = node;
-      for (const auto& neighbor : adjacency[node]) {
-        if (!visited[neighbor.first]) {
-          visited[neighbor.first] = 1;
-          stack.push_back(neighbor.first);
-        }
-      }
-    }
-    offsets[++components] = count;
-  }
-  return components;
-}
-
-int algo_dijkstra(int size, const double* edge_data, int edge_count, int source,
-                  double* distances, int* previous, int* metrics) {
-  if (size <= 0) return 0;
-  std::fill(distances, distances + size,
-            std::numeric_limits<double>::infinity());
-  std::fill(previous, previous + size, -1);
-  if (source < 0 || source >= size) return size;
-  const auto edges = read_edges(edge_data, edge_count);
-  std::vector<std::vector<std::pair<int, double>>> adjacency(size);
-  for (const Edge& edge : edges) {
-    if (edge.from >= 0 && edge.to >= 0 && edge.from < size && edge.to < size) {
-      add_undirected(adjacency, edge);
-    }
-  }
-  std::vector<DistanceEntry> frontier;
-  distances[source] = 0;
-  distance_heap_push(frontier, {source, 0});
-  while (!frontier.empty()) {
-    const DistanceEntry current = distance_heap_pop(frontier);
-    if (current.distance > distances[current.node]) continue;
-    for (const auto& neighbor : adjacency[current.node]) {
-      if (metrics) ++metrics[0];
-      const double candidate = current.distance + neighbor.second;
-      if (candidate < distances[neighbor.first]) {
-        distances[neighbor.first] = candidate;
-        previous[neighbor.first] = current.node;
-        distance_heap_push(frontier, {neighbor.first, candidate});
-      }
-    }
-  }
-  return size;
-}
-
-int algo_mst_clusters(int size, const double* edge_data, int edge_count,
-                      int clusters, int* labels, int* metrics) {
-  if (size <= 0) return 0;
-  const int target = std::max(1, std::min(size, clusters));
-  const auto edges = sorted_valid_edges(size, edge_data, edge_count, metrics);
-  DisjointSet set(size);
-  std::vector<Edge> tree;
-  for (const Edge& edge : edges) {
-    if (set.unite(edge.from, edge.to)) {
-      tree.push_back(edge);
-      if (static_cast<int>(tree.size()) == size - 1) break;
-    }
-  }
-  const int cuts = std::min(target - 1, static_cast<int>(tree.size()));
-  std::vector<std::vector<int>> adjacency(size);
-  for (int i = 0; i < static_cast<int>(tree.size()) - cuts; ++i) {
-    const Edge& edge = tree[i];
-    adjacency[edge.from].push_back(edge.to);
-    if (edge.from != edge.to) adjacency[edge.to].push_back(edge.from);
-  }
-  std::fill(labels, labels + size, -1);
-  int label = 0;
-  for (int start = 0; start < size; ++start) {
-    if (labels[start] >= 0) continue;
-    std::vector<int> stack{start};
-    labels[start] = label;
-    while (!stack.empty()) {
-      const int node = stack.back();
-      stack.pop_back();
-      for (int neighbor : adjacency[node]) {
-        if (labels[neighbor] < 0) {
-          labels[neighbor] = label;
-          stack.push_back(neighbor);
-        }
-      }
-    }
-    ++label;
-  }
-  return label;
-}
-
 int algo_greedy_knapsack(int size, const double* weights, const double* values,
                          int capacity, int* chosen, double* totals,
                          int* metrics) {
@@ -930,51 +364,6 @@ int algo_dp_knapsack(int size, const double* weights, const double* values,
   }
   return columns;
 }
-
-namespace {
-void knapsack_dfs(int index, int size, int capacity, const double* weights,
-                  const double* values, const std::vector<int>& order,
-                  double current_weight, double current_value,
-                  std::vector<int>& current, std::vector<int>& best,
-                  double& best_weight, double& best_value,
-                  std::uint32_t& visited) {
-  ++visited;
-  if (current_weight > capacity) return;
-  if (current_value > best_value) {
-    best_value = current_value;
-    best_weight = current_weight;
-    best = current;
-  }
-  if (index >= size) return;
-  double bound = current_value;
-  double total_weight = current_weight;
-  for (int j = index; j < size; ++j) {
-    const int item = order[j];
-    if (weights[item] < 0) continue;
-    if (total_weight + weights[item] <= capacity) {
-      total_weight += weights[item];
-      bound += values[item];
-    } else {
-      const double available = capacity - total_weight;
-      if (weights[item] > 0) {
-        bound += (values[item] / weights[item]) * available;
-      }
-      break;
-    }
-  }
-  if (bound <= best_value) return;
-  const int item = order[index];
-  if (weights[item] >= 0 && current_weight + weights[item] <= capacity) {
-    current.push_back(item);
-    knapsack_dfs(index + 1, size, capacity, weights, values, order,
-                 current_weight + weights[item], current_value + values[item],
-                 current, best, best_weight, best_value, visited);
-    current.pop_back();
-  }
-  knapsack_dfs(index + 1, size, capacity, weights, values, order, current_weight,
-               current_value, current, best, best_weight, best_value, visited);
-}
-}  // namespace
 
 int algo_backtracking_knapsack(int size, const double* weights,
                                const double* values, int capacity, int* chosen,
@@ -1068,5 +457,4 @@ int algo_plan(int algorithm, const double* initial_means,
   result_output[4] = result.max_frontier;
   return static_cast<int>(result.node.plan.size());
 }
-
-}  // extern "C"
+}

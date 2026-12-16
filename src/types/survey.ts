@@ -1,7 +1,3 @@
-import type { LearningAgentFeedback } from '@/ai/agent';
-import type { InferenceTraceStep } from '@/ai/knowledgeBase';
-import type { PlannerResult } from '@/ai/search/improvementPlanner';
-
 export type Language = 'ar' | 'en';
 
 export type SentimentTone = 'pos' | 'mid' | 'neg';
@@ -183,9 +179,35 @@ export interface SubjectAiReport {
     priority: ActionPriority;
   }>;
   topics: TopicAnalysis[];
-  reasoning: InferenceTraceStep[];
-  plan: PlannerResult | null;
-  learning: LearningAgentFeedback;
+  reasoning: Array<{
+    ruleId: string;
+    bindings: Record<string, string>;
+    derived: { predicate: string; args: string[] };
+  }>;
+  plan: {
+    algorithm: 'astar';
+    found: boolean;
+    plan: Array<{
+      id: string;
+      nameAr: string;
+      nameEn: string;
+      targetSection: string;
+      effect: number;
+      costHours: number;
+    }>;
+    totalCost: number;
+    finalMean: number;
+    nodesExpanded: number;
+    maxFrontier: number;
+    ms: number;
+  } | null;
+  academicBasis: Array<{ chapter: number; concept: string }>;
+  explanation: {
+    agentType: string;
+    riskUses: string[];
+    planningObjective: string;
+    note: string;
+  };
 }
 
 export interface AiChatMessage {

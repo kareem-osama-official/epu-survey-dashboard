@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { analyzeCommentsTopics } from '@/ai/arabicNlp';
+import { analyzeCommentsTopics } from '@/ai/commentAnalytics';
 import { BdiNumber } from '@/components/common/BdiNumber';
 import { Icon } from '@/components/common/Icon';
 import { useSurvey } from '@/context/SurveyContext';

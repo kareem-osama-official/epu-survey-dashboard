@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
-import { analyzeArabicSentiment, extractTopicsFromText, normalizeArabic } from '@/ai/arabicNlp';
+import { normalizeArabic } from '@/ai/commentAnalytics';
+import { classifyCommentsWithPython } from '@/ai/pythonAiClient';
 import { ACADEMIC_TERMS, COLLEGES, LEVELS } from '@/data/constants';
 import type { Comment, Question, Section, Subject } from '@/types/survey';
 
@@ -203,11 +204,11 @@ function resolveLevelIndex(raw: unknown, collegeId: string, fallback: number): n
 }
 
 /** تحويل صفوف بيانات الاستبيان (من Excel أو CSV أو Google Forms JSON) إلى مقررات محللة */
-export function parseSurveyRows(
+export async function parseSurveyRows(
   rows: Record<string, unknown>[],
   defaults: ImportDefaults,
   source: 'imported' | 'google_form' = 'imported'
-): ImportPreviewResult {
+): Promise<ImportPreviewResult> {
   if (rows.length === 0) {
     throw new Error('لا توجد صفوف استجابات في مصدر البيانات.');
   }
@@ -341,12 +342,10 @@ export function parseSurveyRows(
       courseRows.forEach((row) => {
         const text = String(row[col] ?? '').trim();
         if (text.length < 4) return;
-        const sentiment = analyzeArabicSentiment(text);
-        const topics = extractTopicsFromText(text);
         comments.push({
           text,
-          tone: sentiment.tone,
-          topics,
+          tone: 'mid',
+          topics: [],
         });
       });
     });
@@ -375,6 +374,17 @@ export function parseSurveyRows(
     });
   });
 
+  const comments = subjects.flatMap((subject) => subject.comments);
+  const classifiedComments = await classifyCommentsWithPython(comments);
+  let commentOffset = 0;
+  for (const subject of subjects) {
+    subject.comments = classifiedComments.slice(
+      commentOffset,
+      commentOffset + subject.comments.length
+    );
+    commentOffset += subject.comments.length;
+  }
+
   return {
     subjects,
     detectedRatingColumns: ratingCols.length,
@@ -385,11 +395,11 @@ export function parseSurveyRows(
 }
 
 /** تحليل مصفوفة بايت لملف Excel أو CSV */
-export function parseSurveyWorkbook(
+export async function parseSurveyWorkbook(
   buffer: ArrayBuffer,
   defaults: ImportDefaults,
   source: 'imported' | 'google_form' = 'imported'
-): ImportPreviewResult {
+): Promise<ImportPreviewResult> {
   const workbook = XLSX.read(buffer, { type: 'array' });
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {

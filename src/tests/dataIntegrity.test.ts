@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { answerQuestionLocally } from '@/ai/analyticsEngine';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { askPythonAboutSurveys } from '@/ai/pythonAiClient';
 import { DEMO_SUBJECTS } from '@/data/mockSubjects';
 import { replaceSubjectsById } from '@/context/SurveyContext';
 import { calcParticipationRate, formatParticipationRate } from '@/utils/formatters';
-import { getSampleReliability, calculateZScore } from '@/utils/statistics';
+import { getSampleReliability } from '@/utils/statistics';
 import { parseSurveyRows } from '@/utils/surveyImporter';
 
 const defaults = {
@@ -15,8 +15,8 @@ const defaults = {
 };
 
 describe('survey data integrity regressions', () => {
-  it('matches the longest metadata alias so instructor names do not become course names', () => {
-    const parsed = parseSurveyRows(
+  it('matches the longest metadata alias so instructor names do not become course names', async () => {
+    const parsed = await parseSurveyRows(
       [{ الماده: 'تحليل البيانات', 'أستاذ المادة': 'د. أسماء', 'تقييم التدريس': 4 }],
       defaults
     );
@@ -24,10 +24,10 @@ describe('survey data integrity regressions', () => {
     expect(parsed.subjects[0]?.instructor).toBe('د. أسماء');
   });
 
-  it('keeps unknown enrollment null and uses the same ID for file and Sheets imports', () => {
+  it('keeps unknown enrollment null and uses the same ID for file and Sheets imports', async () => {
     const rows = [{ Course: 'Data Structures', 'Teaching quality': 4 }];
-    const fileImport = parseSurveyRows(rows, defaults, 'imported').subjects[0];
-    const sheetsImport = parseSurveyRows(rows, defaults, 'google_form').subjects[0];
+    const fileImport = (await parseSurveyRows(rows, defaults, 'imported')).subjects[0];
+    const sheetsImport = (await parseSurveyRows(rows, defaults, 'google_form')).subjects[0];
     expect(fileImport?.enrolled).toBeNull();
     expect(fileImport?.id).toBe(sheetsImport?.id);
   });
@@ -48,13 +48,19 @@ describe('survey data integrity regressions', () => {
     expect(getSampleReliability(12, null).label).not.toContain('منخفض');
   });
 
-  it('reports the calculated peer Z-Score for a matched course', () => {
+  it('asks the Python assistant for course analysis', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ answer: 'Python course result' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    ));
     const subject = DEMO_SUBJECTS.find((item) => item.id === 's4')!;
-    const peers = DEMO_SUBJECTS.filter(
-      (item) => item.college === subject.college && item.level === subject.level
-    );
-    const expected = calculateZScore(subject.mean, peers.map((item) => item.mean)).toFixed(2);
-    const answer = answerQuestionLocally(subject.name, peers, 3.5, 'en');
-    expect(answer).toContain(`Peer Z-Score: **${expected}**`);
+    const answer = await askPythonAboutSurveys(subject.name, [subject], 3.5, 'en');
+    expect(answer).toBe('Python course result');
   });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

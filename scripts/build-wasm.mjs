@@ -14,7 +14,20 @@ const compiler =
         process.platform === 'win32' ? 'em++.exe' : 'em++'
       )
     : 'em++');
-const source = path.join(root, 'src', 'algorithms', 'cpp', 'algorithms.cpp');
+const cppRoot = path.join(root, 'src', 'algorithms', 'cpp');
+const sources = [
+  path.join(cppRoot, 'wasm_support.cpp'),
+  path.join(cppRoot, 'insertion-sort', 'insertion_sort.cpp'),
+  path.join(cppRoot, 'merge-sort', 'merge_sort.cpp'),
+  path.join(cppRoot, 'quick-sort', 'quick_sort.cpp'),
+  path.join(cppRoot, 'binary-search', 'binary_search.cpp'),
+  path.join(cppRoot, 'quickselect', 'quickselect.cpp'),
+  path.join(cppRoot, 'binary-heap', 'binary_heap.cpp'),
+  path.join(cppRoot, 'graph-adjacency-list', 'graph_traversal.cpp'),
+  path.join(cppRoot, 'kruskal-union-find', 'kruskal_union_find.cpp'),
+  path.join(cppRoot, 'dijkstra', 'dijkstra.cpp'),
+  path.join(cppRoot, 'algorithms.cpp'),
+];
 const output = path.join(root, 'src', 'algorithms', 'cpp', 'algorithms.mjs');
 const exportedFunctions = [
   'malloc',
@@ -54,7 +67,7 @@ const exportedFunctions = [
 ].map((name) => `'_${name}'`);
 
 const args = [
-  source,
+  ...sources,
   '-O2',
   '-std=c++20',
   '-sMODULARIZE=1',

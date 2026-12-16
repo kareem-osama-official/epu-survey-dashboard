@@ -1,11 +1,34 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const sourcePath = path.join(root, 'src', 'algorithms', 'cpp', 'algorithms.cpp');
+const sourcePath = path.join(root, 'src', 'algorithms', 'cpp');
 const htmlPath = path.join(root, 'docs', '.algorithms-discussion-preview.html');
-const source = await readFile(sourcePath, 'utf8');
+async function listCppFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const nested = await Promise.all(
+    entries.map((entry) => {
+      const entryPath = path.join(directory, entry.name);
+      return entry.isDirectory()
+        ? listCppFiles(entryPath)
+        : entry.name.endsWith('.cpp')
+          ? [entryPath]
+          : [];
+    })
+  );
+  return nested.flat().sort();
+}
+
+const sourceFiles = await listCppFiles(sourcePath);
+const source = (
+  await Promise.all(
+    sourceFiles.map(async (file) => {
+      const relativePath = path.relative(root, file);
+      return `// ${relativePath}\n${await readFile(file, 'utf8')}`;
+    })
+  )
+).join('\n');
 
 function sourceBlock(marker, maxLines = 22) {
   const markerIndex = source.indexOf(marker);
