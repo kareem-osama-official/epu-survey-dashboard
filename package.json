@@ -11,6 +11,7 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "test": "vitest run",
+    "test:ai": "python -m unittest ai_service.test_engine",
     "test:watch": "vitest",
     "preview": "vite preview"
   },
